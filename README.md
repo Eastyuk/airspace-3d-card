@@ -88,13 +88,15 @@ The card works best as the only card in a **Panel** view.
 | `latitude`, `longitude` | Home Assistant home | Centre of the model. |
 | `radius_km` | `24` | Half-width of the terrain square (5 to 80). This is the small size of the Area switch. |
 | `radius_wide_km` | `40` | Half-width of the large size of the Area switch (5 to 80). The switch shows only when this is larger than `radius_km`. Set `0` to hide the switch. |
+| `radius_far_km` | none | Half-width of a third, largest size of the Area switch (up to 80). It shows only when it is larger than `radius_wide_km`. The grid spacing grows with it, so it draws about as many lines as the large size. |
 | `grid_m` | `200` | Terrain grid spacing in metres (50 to 1000). |
-| `rings` | `[3, 5, 10]` | Range ring radii. |
+| `rings` | `[3, 5, 10]` | Range ring radii, six at most. A ring larger than the terrain area in use is not drawn. |
 | `ring_unit` | `mi` | `mi`, `km` or `nm`. Also used for distances in the ticker and data card. |
 | `places` | none | List of `{name, lat, lon}` labels for orientation. |
 | `ticker` | `5` | Number of nearest aircraft in the ticker. `0` or `false` hides it. |
 | `view` | `orbit` | Start view: `orbit`, `top` or `house`. |
 | `terrain_style` | `contour` | `contour` or `grid`. |
+| `aircraft_icons` | `true` | Draw each aircraft as a plane shape turned to its track (wide-body, jet, propeller or helicopter, from the aircraft type code). `false` gives the plain dot in 3D and the triangle in the ATC view. |
 | `exaggeration` | auto | Vertical scale of the Auto button, 1 to 20. Auto makes relief × scale about 6 % of the area width, rounded to 0.5, from ×1 to ×10. Example: ×1.5 in the Alps, ×6 in low hills, ×10 on flat land. The bar shows three buttons: ×1, the auto value (for example ×6) and twice the auto value. Aircraft get the stretch only up to a band a little above the highest land; above it they rise at true scale, so airliners at cruise stay in view. The data card always shows true altitudes. |
 | `contour_interval_ft` | auto | Contour interval. Auto picks 10 to 2000 ft from the relief in view (highest minus lowest land), for about 28 lines at most. |
 | `contour_index_every` | auto | Every n-th contour is a bright index contour. Auto puts the bright lines on round heights (4 or 5). With your own `contour_interval_ft` the default is 4. |
@@ -134,7 +136,7 @@ Press **Top**, then **ATC**. The card changes to a flat plan view, like a radar 
 
 | Symbol | Meaning |
 | --- | --- |
-| Triangle | Aircraft, pointing along its track. Amber for normal traffic, the watch colour for watched flights, white when selected. |
+| Plane shape | Aircraft, pointing along its track. The shape shows the type: wide-body, jet, propeller or helicopter. Amber for normal traffic, the watch colour for watched flights, white when selected. |
 | Dots behind | The last positions reported. |
 | Line ahead | One minute of travel at the current ground speed. |
 | Data block | Line 1: callsign. Line 2: altitude in feet and ground speed in knots. Line 3: route, from > to (IATA codes), when the data source has it. |
