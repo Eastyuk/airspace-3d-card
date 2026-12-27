@@ -27,7 +27,7 @@ const MAXC = 16, DROPS = 90, rnd = k => { const s = Math.sin(k * 127.1 + 11.7) *
 
 export function createWeather({ group, U, HALF, cell, topY }) {
   const now = { grey: 0, n: 0, dark: 0, rain: 0, snow: 0, bolt: 0, fog: 0, wave: 0 }, goal = { ...now }; let first = true, wind = { x: 1, z: 0, v: 3 }, last = 0;
-  const cl = Array.from({ length: MAXC }, () => new THREE.Vector4(0, 0, 0, 0)), WU = { uCl: { value: cl }, uDark: { value: 0 }, uLit: { value: -1 }, uRain: { value: 0 }, uSnowf: { value: 0 }, uFall: { value: 1 }, uSlant: { value: new THREE.Vector2() }, uC: { value: cell } };
+  const cl = Array.from({ length: MAXC }, () => new THREE.Vector4(0, 0, 0, 0)), WU = { uCl: { value: cl }, uDark: { value: 0 }, uLit: { value: -1 }, uRain: { value: 0 }, uSnowf: { value: 0 }, uFall: { value: 1 }, uSlant: { value: new THREE.Vector2() }, uReal: { value: 0 }, uC: { value: cell } };
 
   /* Clouds */
   const puff = (x, y, z, r) => new THREE.SphereGeometry(r, 14, 10).scale(1, 0.82, 1).translate(x, y, z);
@@ -36,10 +36,10 @@ export function createWeather({ group, U, HALF, cell, topY }) {
   const cig = new THREE.InstancedBufferGeometry(); cig.index = cg.index; cig.attributes.position = cg.attributes.position; cig.attributes.normal = cg.attributes.normal; cig.instanceCount = MAXC;
   cig.setAttribute('aI', new THREE.InstancedBufferAttribute(Float32Array.from({ length: MAXC }, (_, k) => k), 1));
   const clouds = new THREE.Mesh(cig, new THREE.ShaderMaterial({ uniforms: { ...U, ...WU }, fog: false,
-    vertexShader: `attribute float aI; uniform vec4 uCl[${MAXC}]; varying vec3 vN; varying float vY, vL; uniform float uLit; void main(){ vec4 c = uCl[int(aI + 0.5)]; vN = normal; vY = position.y; vL = abs(uLit - aI) < 0.5 ? 1.0 : 0.0; gl_Position = projectionMatrix * viewMatrix * vec4(position * c.w + c.xyz, 1.0); }`,
-    fragmentShader: `uniform vec3 uSun; uniform float uDark, uNight, uDusk; varying vec3 vN; varying float vY, vL; void main(){ float l = dot(normalize(vN), uSun) + vY * 0.25;
-      vec3 top = mix(vec3(1.0), vec3(0.42, 0.46, 0.55), uDark), low = mix(vec3(0.70, 0.80, 0.92), vec3(0.17, 0.20, 0.29), uDark), c = mix(low, top, smoothstep(0.10, 0.16, l)); c *= mix(vec3(1.0), vec3(1.12, 0.84, 0.76), uDusk * 0.6 * (1.0 - uNight)); c = mix(c, c * vec3(0.13, 0.19, 0.38), uNight); c = mix(c, vec3(1.0, 0.95, 0.72), vL * 0.65);
-      gl_FragColor = vec4(c, 1.0);
+    vertexShader: `attribute float aI; uniform vec4 uCl[${MAXC}]; varying vec3 vN, vV; varying float vY, vL; uniform float uLit; void main(){ vec4 c = uCl[int(aI + 0.5)]; vN = normal; vV = cameraPosition - (position * c.w + c.xyz); vY = position.y; vL = abs(uLit - aI) < 0.5 ? 1.0 : 0.0; gl_Position = projectionMatrix * viewMatrix * vec4(position * c.w + c.xyz, 1.0); }`,
+    fragmentShader: `uniform vec3 uSun; uniform float uDark, uNight, uDusk, uReal, uTime; varying vec3 vN, vV; varying float vY, vL; void main(){ float l = dot(normalize(vN), uSun) + vY * 0.25;
+      vec3 top = mix(vec3(1.0), vec3(0.42, 0.46, 0.55), uDark), low = mix(vec3(0.70, 0.80, 0.92), vec3(0.17, 0.20, 0.29), uDark), c = mix(low, top, uReal > 0.5 ? smoothstep(-0.7, 1.0, l) : smoothstep(0.10, 0.16, l)); c *= mix(vec3(1.0), vec3(1.12, 0.84, 0.76), uDusk * 0.6 * (1.0 - uNight)); c = mix(c, c * vec3(0.13, 0.19, 0.38), uNight); c = mix(c, vec3(1.0, 0.95, 0.72), vL * 0.65);
+      gl_FragColor = vec4(c, uReal > 0.5 ? smoothstep(0.05, 0.85, dot(normalize(vN), normalize(vV))) * 0.8 : 1.0);
       #include <colorspace_fragment>
     }` })); clouds.frustumCulled = false; group.add(clouds);
 
@@ -88,5 +88,7 @@ export function createWeather({ group, U, HALF, cell, topY }) {
     } else { bolt.visible = false; WU.uLit.value = -1; }
     return now;
   }
-  return { set, update, face(cam) { bolt.rotation.y = Math.atan2(cam.x - bolt.position.x, cam.z - bolt.position.z); }, off() { clouds.visible = drops.visible = bolt.visible = false; } };
+  /* Realistic style: soft-edged clouds instead of crisp ones. */
+  function setReal(on) { WU.uReal.value = on ? 1 : 0; clouds.material.transparent = on; clouds.material.depthWrite = !on; clouds.renderOrder = on ? 4 : 0; clouds.material.needsUpdate = true; }
+  return { set, setReal, update, face(cam) { bolt.rotation.y = Math.atan2(cam.x - bolt.position.x, cam.z - bolt.position.z); }, off() { clouds.visible = drops.visible = bolt.visible = false; } };
 }

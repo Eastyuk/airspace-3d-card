@@ -9,6 +9,7 @@ import { createToon } from './toon.js';
 import { loadWater } from './water.js';
 import { loadWaves, conditionText } from './weather.js';
 import { skyAt, moonNow } from './night.js';
+import { loadPicture } from './satellite.js';
 import { shipNow, demoShips, demoNow } from './ships.js';
 
 const FT = 0.3048, KT = 0.514444, M_LAT = 111320;
@@ -68,24 +69,37 @@ export const HTML = `
   <div class="note" aria-live="polite"></div>
   <div class="wl"></div>
 </div>
-<div class="pop styles" hidden role="dialog" aria-label="Terrain style choices">
+<div class="pop menu scales" hidden role="dialog" aria-label="Vertical scale choices">
+  <button data-b="x1"><b>×1</b><span>True scale</span></button>
+  <button data-b="xa"><b></b><span>Auto, set for this land</span></button>
+  <button data-b="x2a"><b></b><span>Twice auto, extra tall</span></button>
+</div>
+<div class="pop menu ranges" hidden role="dialog" aria-label="Range choices">
+  <button data-b="a-small" hidden><b></b><span>Small</span></button>
+  <button data-b="a-wide" hidden><b></b><span>Large</span></button>
+  <button data-b="a-far" hidden><b></b><span>Largest</span></button>
+  <form class="any" novalidate><label for="a3d-any">Any range</label><div class="prow"><input id="a3d-any" type="text" inputmode="decimal" maxlength="6" autocomplete="off"><span class="u"></span><button type="submit">Go</button></div><div class="hint" aria-live="polite"></div></form>
+</div>
+<div class="pop menu styles" hidden role="dialog" aria-label="Terrain style choices">
   <button data-b="s-contour"><b>Contour</b><span>Glowing height lines</span></button>
   <button data-b="s-grid"><b>Grid</b><span>Wireframe</span></button>
   <button data-b="s-cartoon"><b>Cartoon</b><span>Painted land, toy aircraft</span></button>
+  <button data-b="s-realistic"><b>Realistic</b><span>Satellite pictures</span></button>
 </div>
 <div class="help" hidden role="dialog" aria-label="Help"><div class="marks"></div><div class="key"></div></div>
 <div class="bot"><div class="ticker" aria-label="Nearest aircraft"></div>
 <nav class="bar" aria-label="View controls">
   <div class="grp" role="group" aria-label="View"><button data-b="v-orbit" aria-pressed="true">Orbit</button><button data-b="v-house" aria-pressed="false">From home</button><button data-b="v-top" aria-pressed="false">Top</button><button data-b="v-atc" aria-pressed="false" hidden title="Radar-style plan view">ATC</button></div>
-  <div class="grp" role="group" aria-label="Vertical scale"><button data-b="x1" title="True scale">×1</button><button data-b="xa" title="Vertical scale set from the land in view">Auto</button><button data-b="x2a" title="Twice the auto scale">Auto ×2</button></div>
+  <div class="grp" role="group" aria-label="Vertical scale"><button data-b="scale" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Vertical scale: how tall the land is drawn"><span class="val"></span><span class="car" aria-hidden="true">▴</span></button></div>
   <div class="grp" role="group" aria-label="Terrain style"><button data-b="style" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Choose how the land is drawn"><span class="sty"></span><span class="car" aria-hidden="true">▴</span></button></div>
-  <div class="grp area" role="group" aria-label="Terrain area" hidden><button data-b="a-small" aria-pressed="false"></button><button data-b="a-wide" aria-pressed="false"></button><button data-b="a-far" aria-pressed="false" hidden></button></div>
+  <div class="grp area" role="group" aria-label="Terrain area" hidden><button data-b="range" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Range: how far the land reaches from home"><span class="val"></span><span class="car" aria-hidden="true">▴</span></button></div>
   <div class="grp" role="group" aria-label="Traffic"><button data-b="t-labels" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false">Traffic</button><button data-b="help" class="qm" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-label="Help: what the controls do" title="Help">?</button></div>
   <div class="grp" role="group" aria-label="Screen"><button data-b="full" aria-pressed="false" title="Fill the screen">Full</button></div>
   <a class="credit" href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain: Mapzen Terrain Tiles</a>
   <a class="credit ap" hidden href="https://ourairports.com/data/" target="_blank" rel="noopener">Airports: OurAirports · not for navigation</a>
   <a class="credit osm" hidden href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Water: OpenFreeMap © OpenMapTiles · Data from OpenStreetMap</a>
   <a class="credit sea" hidden href="https://open-meteo.com/" target="_blank" rel="noopener">Waves: Open-Meteo.com</a>
+  <a class="credit sat" hidden target="_blank" rel="noopener"></a>
 </nav></div>`;
 
 export const CSS = `
@@ -162,7 +176,7 @@ export const CSS = `
 .bar .cap{color:var(--a3d-muted);font-size:10px;letter-spacing:.14em;margin-right:2px}
 .bar .credit{margin-left:auto;pointer-events:auto;font-size:9px;letter-spacing:.06em;color:var(--a3d-muted);opacity:.7;text-decoration:none;text-shadow:0 0 3px #000}
 .bar .credit[hidden]{display:none}
-.bar .credit.ap,.bar .credit.osm,.bar .credit.sea{margin-left:10px}
+.bar .credit.ap,.bar .credit.osm,.bar .credit.sea,.bar .credit.sat{margin-left:10px}
 .bar button{font-family:var(--a3d-font-ui);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--a3d-text);background:rgba(7,16,18,.72);border:1px solid var(--a3d-line);padding:6px 10px;cursor:pointer}
 .bar button[aria-pressed=true]{color:var(--a3d-bg);background:var(--a3d-grid);border-color:var(--a3d-grid)}
 button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outline-offset:2px}
@@ -182,10 +196,17 @@ button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outli
 .wrap.narrow .card.up{top:84px;bottom:auto}
 .wrap.narrow .bar{gap:6px 8px}.wrap.narrow .bar .cap{display:none}.wrap.narrow .bar button{padding:6px 8px;font-size:10px}
 .wrap.narrow .tl h1{font-size:13px}
-.pop.styles{width:auto;min-width:190px;gap:4px;padding:6px}
-.pop.styles button{display:grid;gap:2px;text-align:left;padding:7px 10px}
-.pop.styles button b{font-weight:400}
-.pop.styles button span{font-size:10px;letter-spacing:.03em;text-transform:none;opacity:.7}
+.pop.menu{background:#0a1719;width:auto;min-width:190px;gap:4px;padding:6px}
+.pop.menu>button{display:grid;gap:2px;text-align:left;padding:7px 10px}
+.pop.menu>button b{font-weight:400}
+.pop.menu>button[hidden]{display:none}
+.pop.menu .any{display:grid;gap:5px;padding:6px 4px 2px;margin-top:2px;border-top:1px solid var(--a3d-line)}
+.pop.menu .any label,.pop.menu .any .hint{color:var(--a3d-muted);font-size:10px;letter-spacing:.03em}
+.pop.menu .any label{letter-spacing:.1em;text-transform:uppercase}
+.pop.menu .any input{width:64px;flex:1}
+.pop.menu .any.on input{border-color:var(--a3d-grid)}
+.pop.menu .any .hint.bad{color:var(--a3d-warn)}
+.pop.menu>button span{font-size:10px;letter-spacing:.03em;text-transform:none;opacity:.7}
 .bar .car{margin-left:7px;opacity:.7}
 .wrap.toon:not(.atcon) .lbl{margin-left:16px;color:#ffd28a;background:rgba(20,34,58,.78);border-radius:7px;padding:3px 7px;text-shadow:none}
 .wrap.toon:not(.atcon) .lbl .alt{color:#f2f7ff}
@@ -202,7 +223,8 @@ button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outli
 .wrap.toon:not(.atcon) .place.ship{font-size:9px;letter-spacing:.04em;opacity:.9}
 .wrap.toon:not(.atcon) .place.ship.masked{opacity:0}
 .wrap.toon:not(.atcon) .place.ring{color:#1d2f4d;opacity:.75}
-.wrap.toon.dark:not(.atcon) .place,.wrap.toon.dark:not(.atcon) .bar .credit{color:#e6eeff;text-shadow:0 0 3px #0a1230,0 0 3px #0a1230,0 0 5px #0a1230}
+.wrap.toon.dark:not(.atcon) .place,.wrap.toon.dark:not(.atcon) .bar .credit,.wrap.toon.photo:not(.atcon) .place,.wrap.toon.photo:not(.atcon) .bar .credit{color:#e6eeff;text-shadow:0 0 3px #0a1230,0 0 3px #0a1230,0 0 5px #0a1230}
+.wrap.toon.photo:not(.atcon) .lbl{margin-left:4px}
 .wrap.toon:not(.atcon) .tl{background:rgba(20,34,58,.72);border-radius:10px;padding:8px 12px;margin:-4px 0 0 -6px}
 .wrap.toon:not(.atcon) .tl .sub{color:#c9d8ea}
 .wrap.toon:not(.atcon) .bar .credit{color:#1d2f4d;opacity:.85;text-shadow:0 0 3px #fff}
@@ -424,18 +446,29 @@ export function createScene(root, o) {
     }
   }
   let toon = null;   // the cartoon style is built the first time it is used
-  const isToon = () => tStyle === 'cartoon';
+  const isCart = () => tStyle === 'cartoon', isToon = () => isCart() || tStyle === 'realistic';   // both share the sky, weather and night
+  /* Satellite pictures: one for the whole area and a sharper one round home. Asked for the first time the realistic style is used. */
+  let satState = '';
+  async function loadSat() {
+    if (satState) return; satState = 'loading'; lastSub = 0; const small = innerWidth < 800, cap = renderer.capabilities, size = Math.min(cap.maxTextureSize, small ? 2048 : 4096), an = Math.min(8, cap.getMaxAnisotropy()), near = Math.min(HALF * 0.5, 5000);
+    try {
+      const p = await loadPicture({ lat0: LAT0, lon0: LON0, half: HALF, size, maxTiles: small ? 100 : 180 }); if (gone) return; toon.setPicture(p.canvas, p.us, 0, an); satState = 'done'; lastSub = 0;
+      const c = q('.credit.sat'); c.textContent = p.us ? 'Pictures: USGS The National Map · Sentinel-2 cloudless by EOX (Copernicus Sentinel data 2016)' : 'Pictures: Sentinel-2 cloudless by EOX (Copernicus Sentinel data 2016)'; c.href = p.us ? 'https://basemap.nationalmap.gov/' : 'https://cloudless.eox.at'; c.hidden = tStyle !== 'realistic';
+      const h = await loadPicture({ lat0: LAT0, lon0: LON0, half: near, size: 2048, maxTiles: 64 }); if (!gone) toon.setPicture(h.canvas, h.us, near, an);
+    } catch (e) { if (satState !== 'done') { satState = 'failed'; lastSub = 0; } console.warn('airspace-3d-card: satellite pictures:', e); }
+  }
   function setTerrainStyle(t) {
     tStyle = t; const on = isToon();
     if (on && !toon) { toon = createToon({ scene, posAttr, index: solidGeo.index, dem, N, HALF, STEP, lat: LAT0, minE: MIN_E, maxE: MAX_E, maxAircraft: MAXA }); toon.setHeights(EXAG); mapWater(); applyWeather(); }
-    if (toon) toon.group.visible = on;
-    if (!on) { shipCount = 0; shipEls.forEach(e => { e.style.display = 'none'; }); }
+    if (toon) { toon.group.visible = on; toon.setReal(t === 'realistic'); }
+    if (t === 'realistic') loadSat(); q('.credit.sat').hidden = !(t === 'realistic' && satState === 'done');
+    if (!isCart()) { shipCount = 0; shipHits = []; shipEls.forEach(e => { e.style.display = 'none'; }); }
     solid.visible = seaGrid.visible = !on; landGrid.visible = t === 'grid'; contours.visible = dots.visible = glowWide.visible = glowMid.visible = t === 'contour';
-    plObj.visible = planes && !on; ptsObj.visible = !(on && planes);
+    plObj.visible = planes && !isCart(); ptsObj.visible = !(isCart() && planes);
     ringObjs.forEach(({ R, line }) => { line.material.color.set(on ? '#ffffff' : R.c); line.material.opacity = on ? 0.8 : R.o; });
     vecObj.material.opacity = on ? 1 : 0.85;
-    home.children[0].visible = !on;
-    root.classList.toggle('toon', on); press(['s-contour', 's-grid', 's-cartoon'], 's-' + t); q('.sty').textContent = t; osmCredit();
+    home.children[0].visible = !isCart();
+    root.classList.toggle('toon', on); root.classList.toggle('photo', t === 'realistic'); press(['s-contour', 's-grid', 's-cartoon', 's-realistic'], 's-' + t); q('.sty').textContent = t; osmCredit();
   }
 
   /* Range rings */
@@ -527,7 +560,7 @@ export function createScene(root, o) {
   let selTrackKey = '', selTrackAt = 0;
   const C_AMBER = new THREE.Color('#ffb547'), C_WHITE = new THREE.Color('#eafff9'), C_DIM = new THREE.Color('#7a6a4f'), C_DROP = new THREE.Color('#5a4a2a');
   /* On the bright cartoon scene the lines need darker, stronger colours. */
-  const T_AMBER = new THREE.Color('#ff8a1f'), T_DROP = new THREE.Color('#33466b'), T_DIM = new THREE.Color('#9aa3ad'), T_DROP_N = new THREE.Color('#8ea6de'), T_ROOF = new THREE.Color('#e2503f'), homeAt = new THREE.Vector3();
+  const T_AMBER = new THREE.Color('#ff8a1f'), T_DROP = new THREE.Color('#33466b'), T_DIM = new THREE.Color('#9aa3ad'), T_PHOTO = new THREE.Color('#ffb01f'), T_DROP_N = new THREE.Color('#8ea6de'), T_ROOF = new THREE.Color('#e2503f'), homeAt = new THREE.Vector3();
 
   function upsert(f, t0, demo = false) {
     const lat = +f.latitude, lon = +f.longitude; if (!isFinite(lat) || !isFinite(lon)) return null;
@@ -615,7 +648,7 @@ export function createScene(root, o) {
   }
   let cardKey = '';
   function renderCard(force) {
-    if (selShip) { const s = isToon() && !atc && shipList().find(q => q.id === selShip.id); if (s) return renderShip(s, force); selShip = null; }
+    if (selShip) { const s = isCart() && !atc && shipList().find(q => q.id === selShip.id); if (s) return renderShip(s, force); selShip = null; }
     const a = selectedId && traffic.get(selectedId);
     if (!a) { card.hidden = true; cardKey = ''; return; }
     const now = Date.now(), s = stateNow(a, now), f = a.raw;
@@ -687,8 +720,9 @@ export function createScene(root, o) {
     home.visible = m !== 'house'; homeEl.hidden = m === 'house'; ringEls.forEach(e => { e.hidden = m === 'house'; });
     camera.updateProjectionMatrix(); controls.update();
   }
+  function xl(v) { return '×' + fmt(v, v % 1 ? 1 : 0); }
   function setExag(vm, keepCam) {
-    const x = V_OF[vm], ratio = keepCam ? 1 : x / EXAG, dir = controls.target.clone().sub(camera.position); vmode = vm; EXAG = x; press(['x1', 'xa', 'x2a'], vm);
+    const x = V_OF[vm], ratio = keepCam ? 1 : x / EXAG, dir = controls.target.clone().sub(camera.position); vmode = vm; EXAG = x; press(['x1', 'xa', 'x2a'], vm); if (vm !== 'flat') B('scale').querySelector('.val').textContent = xl(x);
     applyHeights(); toon?.setHeights(EXAG); applyContourHeights(); applyGlow(); solidGeo.computeBoundingSphere(); lineGeo.computeBoundingSphere(); seaGeo.computeBoundingSphere(); drapeRings(); placeHome();
     if (mode === 'house') { camera.position.y = homeY() + EYE_M; controls.target.copy(camera.position).add(dir); }
     else { controls.target.y *= ratio; camera.position.y *= ratio; }
@@ -726,17 +760,19 @@ export function createScene(root, o) {
   }
   B('v-atc').onclick = () => setAtc(!atc);
   B('v-orbit').onclick = () => setMode('orbit'); B('v-house').onclick = () => setMode('house'); B('v-top').onclick = () => setMode('top');
-  B('x1').onclick = () => setExag('x1'); B('xa').onclick = () => setExag('xa'); B('x2a').onclick = () => setExag('x2a');
-  for (const t of ['contour', 'grid', 'cartoon']) B('s-' + t).onclick = () => { setTerrainStyle(t); openStyles(false); };
-  /* The style button shows the style in use and opens the list above itself. */
-  const stylePop = q('.pop.styles');
-  function openStyles(v) {
-    stylePop.hidden = !v; B('style').setAttribute('aria-expanded', String(v)); B('style').setAttribute('aria-pressed', String(v)); if (!v) return;
-    const w = root.getBoundingClientRect(), b = B('style').getBoundingClientRect();
-    stylePop.style.bottom = (w.bottom - b.top + 6) + 'px'; stylePop.style.left = Math.max(8, Math.min(b.left - w.left, w.width - stylePop.offsetWidth - 8)) + 'px';
+  for (const v of ['x1', 'xa', 'x2a']) B(v).onclick = () => { setExag(v); openMenu(null); };
+  for (const t of ['contour', 'grid', 'cartoon', 'realistic']) B('s-' + t).onclick = () => { setTerrainStyle(t); openMenu(null); };
+  /* Scale, range and style each have one button that shows the choice in use and opens its list above itself. One list is open at a time. */
+  const MENUS = { scale: q('.pop.scales'), range: q('.pop.ranges'), style: q('.pop.styles') };
+  function openMenu(id) {
+    for (const k in MENUS) { const on = k === id; MENUS[k].hidden = !on; B(k).setAttribute('aria-expanded', String(on)); B(k).setAttribute('aria-pressed', String(on)); }
+    if (!id) return;
+    const m = MENUS[id], w = root.getBoundingClientRect(), b = B(id).getBoundingClientRect();
+    m.style.bottom = (w.bottom - b.top + 6) + 'px'; m.style.left = Math.max(8, Math.min(b.left - w.left, w.width - m.offsetWidth - 8)) + 'px'; m.style.maxHeight = Math.max(120, b.top - w.top - 16) + 'px';
   }
-  B('style').onclick = () => { const v = stylePop.hidden; openHelp(false); openPop(false); openStyles(v); };
-  root.addEventListener('keydown', e => { if (e.key === 'Escape' && !stylePop.hidden) { e.stopImmediatePropagation(); openStyles(false); B('style').focus(); } });
+  for (const k in MENUS) B(k).onclick = () => { const open = MENUS[k].hidden; openHelp(false); openPop(false); openMenu(open ? k : null); };
+  q('.bar').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-b=scale],[data-b=range],[data-b=style]')) openMenu(null); });
+  root.onkeydown = e => { const k = Object.keys(MENUS).find(q1 => !MENUS[q1].hidden); if (e.key === 'Escape' && k) { e.stopImmediatePropagation(); openMenu(null); B(k).focus(); } };
   /* The Traffic button opens a panel: tags on or off, all or watched only, and the watched flights. The button is lit while the panel is open. */
   const pop = q('.pop'), wl = q('.wl'), noteEl = q('.note'), addForm = q('form.add'), addInput = addForm.querySelector('input');
   let watch = [], watchKey = null, focus = !!o.focus;   // focus: draw the watched aircraft only
@@ -751,7 +787,7 @@ export function createScene(root, o) {
     if (v) { pop.style.bottom = (root.clientHeight - q('.bot').offsetTop + 8) + 'px'; noteEl.textContent = ''; renderWatch(); }
   }
   addForm.hidden = !o.watch?.canAdd;
-  B('t-labels').onclick = () => { openHelp(false); openStyles(false); openPop(pop.hidden); };
+  B('t-labels').onclick = () => { openHelp(false); openMenu(null); openPop(pop.hidden); };
   B('tg-on').onclick = () => setTags(true); B('tg-off').onclick = () => setTags(false); B('pop-close').onclick = () => openPop(false);
   B('fc-all').onclick = () => setFocus(false); B('fc-hl').onclick = () => setFocus(true);
   for (const ev of ['keydown', 'keyup', 'keypress']) addInput.addEventListener(ev, e => e.stopPropagation());
@@ -767,13 +803,24 @@ export function createScene(root, o) {
   setTags(showTags); setFocus(focus);
   if (o.area) {
     q('.grp.area').hidden = false;
-    for (const key of ['small', 'wide', 'far']) { if (!o.area[key]) continue; const b = B('a-' + key); b.hidden = false; b.textContent = `${fmt(o.area[key] / UNIT[o.distUnit])} ${o.distUnit}`; b.setAttribute('aria-pressed', String(o.area.current === key)); b.title = `Terrain radius ${fmt(o.area[key] / 1000)} km`; b.onclick = () => { if (o.area.current !== key) o.area.onChange(key); }; }
+    const UM = UNIT[o.distUnit], dist = m => { const v = m / UM; return fmt(v, v < 10 && Math.abs(v - Math.round(v)) > 0.05 ? 1 : 0); }, cur = o.area.current, pick = v => { openMenu(null); o.area.onChange(v); };
+    for (const key of ['small', 'wide', 'far']) { const b = B('a-' + key); b.hidden = !o.area[key]; if (b.hidden) continue; b.querySelector('b').textContent = `${dist(o.area[key])} ${o.distUnit}`; b.setAttribute('aria-pressed', String(cur === key)); b.onclick = () => { if (cur !== key) pick(key); else openMenu(null); }; }
+    B('range').querySelector('.val').textContent = `${dist(o.area.now)} ${o.distUnit}`;
+    /* Any range: typed in the card's own unit, 5 to 80 km underneath. */
+    const form = q('form.any'), input = form.querySelector('input'), hint = form.querySelector('.hint'), lo = Math.ceil(5000 / UM), hi = Math.round(80000 / UM), say = `${lo} to ${hi} ${o.distUnit}`;
+    form.classList.toggle('on', cur === 'custom'); form.querySelector('.u').textContent = o.distUnit; input.value = cur === 'custom' ? dist(o.area.now) : ''; input.placeholder = String(hi); hint.textContent = say; hint.classList.remove('bad');
+    for (const ev of ['onkeydown', 'onkeyup', 'onkeypress']) input[ev] = e => { if (e.key !== 'Escape') e.stopPropagation(); };
+    form.onsubmit = e => {
+      e.preventDefault(); const v = parseFloat(input.value.trim().replace(',', '.'));
+      if (!(v >= lo && v <= hi)) { hint.textContent = `Type ${say}`; hint.classList.add('bad'); input.focus(); return; }
+      pick(Math.max(5, Math.min(80, v * UM / 1000)));
+    };
   }
   controls.addEventListener('start', () => { controls.autoRotate = false; });
   canvas.addEventListener('wheel', e => { if (mode !== 'house') return; e.preventDefault(); camera.fov = Math.min(75, Math.max(6, camera.fov * (e.deltaY > 0 ? 1.1 : 0.9))); camera.updateProjectionMatrix(); }, { passive: false });
 
   let downAt = null;
-  canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; if (!pop.hidden) openPop(false); if (!stylePop.hidden) openStyles(false); });
+  canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; if (!pop.hidden) openPop(false); openMenu(null); });
 
   /* Help: a key that points at each control, so the bar needs no captions. */
   const HELP = [
@@ -782,9 +829,9 @@ export function createScene(root, o) {
     ['.ticker', 'Ticker', 'Nearest aircraft: distance and direction from home, altitude, angle above the horizon. Tap one to select it.'],
     ['[aria-label="View"]', 'View', '<b>Orbit</b> turns slowly around home until you touch it. <b>From home</b> looks around from above your house. <b>Top</b> is a map view.'],
     ['[data-b="v-atc"]', 'ATC', 'Only in Top view. A flat radar-style plan view with airports and navaids. See "ATC view" below.'],
-    ['[aria-label="Vertical scale"]', 'Vertical scale', '<b>×1</b> is true scale. The <b>middle</b> button is the auto scale: it stretches heights so low hills and high mountains look equally steep. Its value changes with the land in view. The <b>third</b> doubles it.'],
-    ['[aria-label="Terrain style"]', 'Terrain style', 'Shows the style in use. Opens a list: <b>Contour</b> lines, a wireframe <b>Grid</b>, or <b>Cartoon</b>, painted land and sea with toy aircraft.'],
-    ['.grp.area', 'Area', 'Size of the terrain square. Each device keeps its own choice.'],
+    ['[aria-label="Vertical scale"]', 'Vertical scale', 'Shows the scale in use. Opens a list: <b>×1</b> is true scale. <b>Auto</b> stretches heights so low hills and high mountains look equally steep; its value changes with the land in view. The last one doubles it.'],
+    ['[aria-label="Terrain style"]', 'Terrain style', 'Shows the style in use. Opens a list: <b>Contour</b> lines, a wireframe <b>Grid</b>, <b>Cartoon</b>, painted land and sea with toy aircraft, or <b>Realistic</b>, satellite pictures.'],
+    ['.grp.area', 'Range', 'How far the land reaches from home. Opens a list with set sizes, and a box to type any range. Each device keeps its own choice.'],
     ['[data-b="t-labels"]', 'Traffic', 'Tags on or off, all aircraft or watched only, and the list of watched flights.'],
     ['[data-b="full"]', 'Full screen', 'Fills the screen and hides the Home Assistant header and sidebar. Press it again, or Esc, to go back.'],
     ['[data-b="help"]', 'Help', 'This key.']];
@@ -816,7 +863,7 @@ export function createScene(root, o) {
   }
   function openHelp(v) {
     if (v) {
-      openPop(false);
+      openPop(false); openMenu(null);
       helpVis = HELP.map(([sel, t, d]) => [q(sel), t, d]).filter(([el]) => el && !el.closest('[hidden]') && el.getClientRects().length && el.offsetWidth);
       keyEl.innerHTML = `<header><h2>What's what</h2><button data-b="help-close">Close</button></header>
         <ol>${helpVis.map(([, t, d], i) => `<li><i>${i + 1}</i><span><b>${t}.</b> ${d}</span></li>`).join('')}</ol>
@@ -855,7 +902,7 @@ export function createScene(root, o) {
     const rc = canvas.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
     let best = null, bd = 26; const vv = new THREE.Vector3(), w = rc.width, h = rc.height;
     for (const a of traffic.values()) { if (!a.vis) continue; vv.copy(a.vis).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd) { bd = d; best = a.id; } }
-    let boat = null; if (isToon() && !atc) for (const q1 of shipHits) { vv.set(q1.x, q1.y, q1.z).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd && !maskedByTerrain(q1.x, q1.y + 30, q1.z)) { bd = d; boat = q1.s; } }
+    let boat = null; if (isCart() && !atc) for (const q1 of shipHits) { vv.set(q1.x, q1.y, q1.z).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd && !maskedByTerrain(q1.x, q1.y + 30, q1.z)) { bd = d; boat = q1.s; } }
     if (boat) pickShip(boat); else select(best);
   });
 
@@ -889,12 +936,12 @@ export function createScene(root, o) {
     const doHist = tnow - lastHist > 5000; if (doHist) lastHist = tnow;
     const doTick = tnow - lastTick > 1000, near = []; if (doTick) lastTick = tnow;
     const focusOn = focus && lastHl > 0;   // with nothing watched, show everything
-    const atcList = atc ? [] : null, toonRun = isToon() && !atc, toonOn = toonRun && planes;
+    const atcList = atc ? [] : null, toonRun = isToon() && !atc, toonOn = toonRun && isCart() && planes;
     let homeTop = 620 * HS;
     if (toonRun) {
       toon.fleet.begin();
-      if (home.visible) { const u = pxW * Math.max(1, camRel.copy(homeAt.set(0, homeY(), 0)).sub(camera.position).dot(camDir)); toon.fleet.add('house', homeAt, Math.PI * 0.3, 0, u, 1, T_ROOF); homeTop = 28 * u; }
-      drawShips(now, tnow, pxW, doMask);
+      if (home.visible && isCart()) { const u = pxW * Math.max(1, camRel.copy(homeAt.set(0, homeY(), 0)).sub(camera.position).dot(camDir)); toon.fleet.add('house', homeAt, Math.PI * 0.3, 0, u, 1, T_ROOF); homeTop = 28 * u; }
+      if (isCart()) drawShips(now, tnow, pxW, doMask);
     }
     if (doTick || !hdr.y2) { const tr = q('.tl').getBoundingClientRect(), wr = root.getBoundingClientRect(); hdr = { x1: tr.left - wr.left, x2: tr.right - wr.left + 8, y2: tr.bottom - wr.top + 6 }; }
     for (const a of traffic.values()) {
@@ -911,7 +958,7 @@ export function createScene(root, o) {
       if (focusOn && !a.hl && !sel) { a.vis = null; a.el.style.display = 'none'; continue; }   // watched-only view
       if (doTick && (!a.onGround || a.hl)) near.push([hd, a, s]);
       ptsPos.set([p.x, p.y, p.z], i * 3);
-      const c = sel ? C_WHITE : a.hl ? C_HL : stale ? (isToon() ? T_DIM : C_DIM) : isToon() ? T_AMBER : C_AMBER; ptsCol.set([c.r, c.g, c.b], i * 3);
+      const c = sel ? C_WHITE : a.hl ? C_HL : stale ? (isToon() ? T_DIM : C_DIM) : isCart() ? T_AMBER : isToon() ? T_PHOTO : C_AMBER; ptsCol.set([c.r, c.g, c.b], i * 3);
       const r = a.trk * Math.PI / 180, lead = a.gs * KT * 60;
       if (toonOn) {
         const depth = camRel.copy(p).sub(camera.position).dot(camDir);
@@ -929,7 +976,7 @@ export function createScene(root, o) {
           for (let t = 0; t < tris.length; t += 2, pv += 3) { const lx = tris[t] * k, ly = tris[t + 1] * k; plPos[pv] = p.x + lx * nx + ly * wx; plPos[pv + 1] = p.y + lx * ny + ly * wy; plPos[pv + 2] = p.z + lx * nz + ly * wz; plCol[pv] = c.r; plCol[pv + 1] = c.g; plCol[pv + 2] = c.b; }
         }
       }
-      const segs = [[p.x, p.y, p.z, p.x, gy, p.z, a.hl ? C_HL_DROP : isToon() ? (darkSky ? T_DROP_N : T_DROP) : C_DROP], [p.x, p.y, p.z, p.x + Math.sin(r) * lead, p.y + (a.onGround ? 0 : airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)), p.z - Math.cos(r) * lead, sel ? C_WHITE : a.hl ? C_HL : isToon() ? T_AMBER : C_AMBER]];
+      const segs = [[p.x, p.y, p.z, p.x, gy, p.z, a.hl ? C_HL_DROP : isToon() ? (darkSky || !isCart() ? T_DROP_N : T_DROP) : C_DROP], [p.x, p.y, p.z, p.x + Math.sin(r) * lead, p.y + (a.onGround ? 0 : airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)), p.z - Math.cos(r) * lead, sel ? C_WHITE : a.hl ? C_HL : isCart() ? T_AMBER : isToon() ? T_PHOTO : C_AMBER]];
       for (const [x1, y1, z1, x2, y2, z2, cc] of segs) { vecPos.set([x1, y1, z1, x2, y2, z2], vi * 3); vecCol.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], vi * 3); vi += 2; }
       if (doHist && a.demo) { a.hist.push({ x: s.x, z: s.z, altFt: s.altFt, g: a.onGround }); if (a.hist.length > 360) a.hist.shift(); }
       if (sel) selA = { a, s, p, r, lead };
@@ -981,15 +1028,15 @@ export function createScene(root, o) {
     } else if (selPt.visible) { selPt.visible = selTrack.visible = selAir.visible = selLead.visible = curtain.visible = false; selTrackKey = ''; }
 
     PLACES.forEach((p, k) => place(placeEls[k], p.x, groundM(p.x, p.z) * EXAG + 120, p.z));
-    place(homeEl, 0, homeY() + homeTop, toonRun && mode === 'top' ? -homeTop * 0.75 : 0);
+    place(homeEl, 0, homeY() + homeTop, toonRun && isCart() && mode === 'top' ? -homeTop * 0.75 : 0);
     RINGS.forEach((R, k) => place(ringEls[k], 0, groundM(0, -R.r) * EXAG + 60, -R.r));
 
     const dist = camera.position.distanceTo(controls.target);
     if (mode === 'house') { scene.fog.near = HALF * 0.5; scene.fog.far = HALF * 3; }
     else { scene.fog.near = dist * 0.7; scene.fog.far = dist * 2.6 + HALF; }
-    if (isToon()) { checkSky(now); toon.lamp(home.visible); }
+    if (isToon()) { checkSky(now); toon.lamp(home.visible && isCart()); }
     if (isToon()) toon.update(prefersReduced ? 0 : tnow / 1000 % 3600, mode === 'house' ? HALF * 0.3 : dist, mode === 'house' ? HALF * 2.2 : dist * 3 + HALF, camera, prefersReduced);
-    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom${toonRun && darkSky && moonAt?.up > 0 && !(wx && /rain|pour|cloudy$|fog|snow|light|hail/.test(wx.condition.replace('partlycloudy', ''))) ? ` · moon ${C8[Math.round(moonAt.bearing / 45) % 8]}, ${fmt(moonAt.up)}° up` : ''}` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}${toonRun && wx ? weatherText() : ''}`; }
+    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom${toonRun && darkSky && moonAt?.up > 0 && !(wx && /rain|pour|cloudy$|fog|snow|light|hail/.test(wx.condition.replace('partlycloudy', ''))) ? ` · moon ${C8[Math.round(moonAt.bearing / 45) % 8]}, ${fmt(moonAt.up)}° up` : ''}` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}${toonRun && wx ? weatherText() : ''}${tStyle === 'realistic' && satState !== 'done' ? satState === 'failed' ? ' · no satellite pictures' : ' · loading pictures' : ''}`; }
     if (tnow - lastCard > 1000) { lastCard = tnow; renderCard(false); }
     controls.update();
     if (atc) drawAtc(atcList, tnow); else renderer.render(scene, camera);
@@ -1090,9 +1137,8 @@ export function createScene(root, o) {
   }
   function loop() { frame(); raf = requestAnimationFrame(loop); }
 
-  resize(); if (root.classList.contains('full')) { fsNative = !!fsEl(); setFull(true); } setTerrainStyle(o.terrainStyle); const xl = v => '×' + fmt(v, v % 1 ? 1 : 0);
-  B('xa').textContent = xl(V_OF.xa); B('x2a').textContent = xl(V_OF.x2a);
-  B('xa').title = `Auto: ${xl(V_OF.xa)} for the land in view`; B('x2a').title = `Twice auto: ${xl(V_OF.x2a)}`;
+  resize(); if (root.classList.contains('full')) { fsNative = !!fsEl(); setFull(true); } setTerrainStyle(o.terrainStyle);
+  B('xa').querySelector('b').textContent = xl(V_OF.xa); B('x2a').querySelector('b').textContent = xl(V_OF.x2a); B('scale').querySelector('.val').textContent = xl(EXAG); openMenu(null);
   press(['x1', 'xa', 'x2a'], vmode); setMode(o.view, o.rotate); if (o.atc && o.view === 'top') setAtc(true);
 
   return {

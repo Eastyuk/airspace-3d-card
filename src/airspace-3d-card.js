@@ -33,7 +33,7 @@ class Airspace3DCard extends HTMLElement {
       places: Array.isArray(c.places) ? c.places.filter(p => p && p.name && isFinite(+p.lat) && isFinite(+p.lon)) : [],
       home_label: c.home_label ?? 'Home',
       exaggeration: +c.exaggeration >= 1 && +c.exaggeration <= 20 ? +c.exaggeration : 0,
-      terrain_style: ['grid', 'cartoon'].includes(c.terrain_style) ? c.terrain_style : 'contour',
+      terrain_style: ['grid', 'cartoon', 'realistic'].includes(c.terrain_style) ? c.terrain_style : 'contour',
       aircraft_icons: c.aircraft_icons !== false,
       water_map: c.water_map !== false,
       ships_entity: entOpt(c.ships_entity),
@@ -113,13 +113,17 @@ class Airspace3DCard extends HTMLElement {
   _hasArea() { const c = this._cfg; return !!c && c.radius_wide_km > c.radius_km; }
   /* Terrain sizes in km: small, wide and, when set, far. Each must be larger than the one before. */
   _sizes() { const c = this._cfg, z = { small: c.radius_km }; if (this._hasArea()) { z.wide = c.radius_wide_km; if (c.radius_far_km > c.radius_wide_km) z.far = c.radius_far_km; } return z; }
+  /* A typed range is kept as `custom:` and the size in km. */
+  _customKm(v) { const m = /^custom:([\d.]+)$/.exec(v || ''), km = m ? +m[1] : 0; return km >= 5 && km <= 80 ? km : 0; }
   _area() {
     if (!this._hasArea()) return 'small';
     let v = null; try { v = localStorage.getItem(AREA_KEY); } catch { }
     if (v && this._sizes()[v]) return v;
+    if (this._customKm(v)) return 'custom';
     return window.innerWidth >= 800 ? 'wide' : 'small';
   }
   _setArea(v) {
+    if (typeof v === 'number') { const z = this._sizes(), same = Object.keys(z).find(k => Math.abs(z[k] - v) < 0.5); v = same || 'custom:' + v.toFixed(2); }   // a typed range equal to a set size selects that size
     try { localStorage.setItem(AREA_KEY, v); } catch { }
     this._keep = this._sc?.getState?.() || null;
     this._rebuild();
@@ -151,8 +155,10 @@ class Airspace3DCard extends HTMLElement {
       this._failed = hk; this._building = false; return;
     }
     this._failed = null;
-    const area = this._area(), sizes = this._sizes(), half = sizes[area] * 1000;
-    const step = area === 'far' ? Math.round(c.grid_m * sizes.far / sizes.wide) : c.grid_m;   // the far size keeps about as many lines as the wide size
+    const area = this._area(), sizes = this._sizes(); let typed = 0; if (area === 'custom') { try { typed = this._customKm(localStorage.getItem(AREA_KEY)); } catch { } }
+    const km = typed || sizes[area] || c.radius_km, half = km * 1000;
+    /* Larger than the wide size: wider grid, so about as many lines. Smaller than the small size: finer grid, for more detail. */
+    const step = km > sizes.wide ? Math.round(c.grid_m * km / sizes.wide) : km < c.radius_km ? Math.max(50, Math.round(c.grid_m * km / c.radius_km)) : c.grid_m;
     const keep = this._keep || {}; this._keep = null;
     let t, note = '';
     this._status('wait', 'Loading terrain');
@@ -169,8 +175,8 @@ class Airspace3DCard extends HTMLElement {
       this._sc = createScene(this._wrap, {
         ...t, lat0, lon0, title: c.title, rings, places: c.places, homeLabel: c.home_label, exaggeration: c.exaggeration, vmode: keep.vmode,
         terrainStyle: keep.terrainStyle || c.terrain_style, view: keep.view || c.view, autoRotate: c.auto_rotate, rotate: keep.rotating, eyeHeightM: c.eye_height_ft * 0.3048,
-        showTags: keep.showTags, planes: c.aircraft_icons, waterMap: c.water_map, waves: c.waves, timeOfDay: c.time_of_day, focus: keep.focus, atc: keep.atc, airportsUrl: c.airports ? c.airports_url : null, selectId: keep.selectId, viewHalf: (area === 'far' ? sizes.far * 0.6 : c.radius_km) * 1000,   // the far size opens zoomed out, so its edges are in view
-        area: this._hasArea() ? { ...Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, v * 1000])), current: area, onChange: v => this._setArea(v) } : null,
+        showTags: keep.showTags, planes: c.aircraft_icons, waterMap: c.water_map, waves: c.waves, timeOfDay: c.time_of_day, focus: keep.focus, atc: keep.atc, airportsUrl: c.airports ? c.airports_url : null, selectId: keep.selectId, viewHalf: (km > sizes.wide ? km * 0.6 : Math.min(km, c.radius_km)) * 1000,   // a size over the wide one opens zoomed out, so its edges are in view
+        area: this._hasArea() ? { ...Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, v * 1000])), current: area, now: half, onChange: v => this._setArea(v) } : null,
         contourIntervalFt: c.contour_interval_ft, contourIndexEvery: c.contour_index_every, distUnit: c.ring_unit, ticker: c.ticker, highlightColor: c.highlight_color,
         watch: { canAdd: !c.demo && !!this._ents().add, onAdd: v => { const E = this._ents(); if (E.add) this._setText(E.add, v); }, onRemove: v => { const E = this._ents(); if (E.del && v) this._setText(E.del, v); } },
         preserve: !!window.__A3D_TEST

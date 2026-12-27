@@ -43,6 +43,11 @@ function blur(src, N) {
   return out;
 }
 
+const LAND_VS = `attribute vec2 aGrad; attribute float aElev, aCoast, aShadow; uniform float uWave, uCell, uHalf, uTime; uniform vec2 uWaveDir; varying vec2 vG, vP; varying float vE, vC, vS, vZ; ${NOISE_V}
+      void main(){ vG = aGrad; vE = aElev; vC = aCoast; vS = aShadow; vP = position.xz; vec3 P = position;
+        if (aCoast > 0.0 && uWave > 0.01) { float lee = smoothstep(200.0, 2600.0, aCoast / uCell) * smoothstep(0.0, 1800.0 * uCell, uHalf - max(abs(P.x), abs(P.z))); P.y += lee * uWave * 42.0 * uCell * (1.0 + sin(swell(P.xz, uWaveDir, uCell, uTime))); }
+        vec4 m = viewMatrix * vec4(P, 1.0); vZ = -m.z; gl_Position = projectionMatrix * m; }`;
+
 /* Lake distance as a texture: 128 is the shore, 8 m a step, higher is further into the water. */
 function lakeTex(data, m) { const t = new THREE.DataTexture(data, m, m, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }
 
@@ -93,10 +98,7 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
     cS1: C('#7fe3d6'), cS2: C('#45c3d6'), cS3: C('#2a9ccb'), cS4: C('#2279b5'), cFoam: C('#f4fffb'), uLake: { value: lakeTex(new Uint8Array(1), 1) }, uFine: { value: new THREE.Vector2(1, 1) } };
   const land = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: landU, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false,
-    vertexShader: `attribute vec2 aGrad; attribute float aElev, aCoast, aShadow; uniform float uWave, uCell, uHalf, uTime; uniform vec2 uWaveDir; varying vec2 vG, vP; varying float vE, vC, vS, vZ; ${NOISE_V}
-      void main(){ vG = aGrad; vE = aElev; vC = aCoast; vS = aShadow; vP = position.xz; vec3 P = position;
-        if (aCoast > 0.0 && uWave > 0.01) { float lee = smoothstep(200.0, 2600.0, aCoast / uCell) * smoothstep(0.0, 1800.0 * uCell, uHalf - max(abs(P.x), abs(P.z))); P.y += lee * uWave * 42.0 * uCell * (1.0 + sin(swell(P.xz, uWaveDir, uCell, uTime))); }
-        vec4 m = viewMatrix * vec4(P, 1.0); vZ = -m.z; gl_Position = projectionMatrix * m; }`,
+    vertexShader: LAND_VS,
     fragmentShader: `uniform float uTime, uEx, uSnow, uCell, uHalf, uGrey, uWhite, uWave, uNight, uDusk, uLamp; uniform vec2 uWaveDir; uniform sampler2D uLake; uniform vec2 uRange, uFog, uFine; uniform vec3 uSun, uHorizon, uShade;
       uniform vec3 cSand, cG1, cG2, cG3, cG4, cAlp, cRock, cRock2, cSnow, cS1, cS2, cS3, cS4, cFoam;
       varying vec2 vG, vP; varying float vE, vC, vS, vZ; ${NOISE}
@@ -148,6 +150,43 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
         #include <colorspace_fragment>
       }` }));
   land.frustumCulled = false; group.add(land);
+
+  /* Realistic style: the same land mesh with a satellite picture on it, soft light, and natural water where there is open sea. */
+  const blank = new THREE.DataTexture(new Uint8Array([90, 100, 80, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true;
+  const realU = { ...landU, uSat: { value: blank }, uSat2: { value: blank }, uSatOn: { value: 0 }, uSat2On: { value: 0 }, uIn: { value: 1 }, uTint: { value: new THREE.Vector4(1, 1, 1, 1) } };
+  const cartoonMat = land.material, realMat = new THREE.ShaderMaterial({ uniforms: realU, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false, vertexShader: LAND_VS,
+    fragmentShader: `uniform float uTime, uEx, uCell, uHalf, uGrey, uWhite, uWave, uNight, uDusk, uSatOn, uSat2On, uIn; uniform vec2 uWaveDir, uFog, uRange; uniform vec3 uSun, uHorizon; uniform vec4 uTint; uniform sampler2D uSat, uSat2;
+      varying vec2 vG, vP; varying float vE, vC, vS, vZ; ${NOISE}
+      void main(){
+        vec2 q = vP / uCell; vec3 img = texture2D(uSat, (vP / uHalf + 1.0) * 0.5).rgb; float e = max(abs(vP.x), abs(vP.y)) / uIn;
+        if (uSat2On > 0.5 && e < 1.0) img = mix(img, texture2D(uSat2, (vP / uIn + 1.0) * 0.5).rgb, 1.0 - smoothstep(0.82, 1.0, e));
+        float lum = dot(img, vec3(0.3, 0.6, 0.1));
+        /* Water in the picture itself. The height data and the picture do not agree on every shore, so near the coast the picture decides. */
+        float wet = uSatOn * smoothstep(0.98, 1.22, img.b / (img.g + 0.0015)) * smoothstep(1.2, 1.9, img.b / (img.r + 0.0015)) * (1.0 - smoothstep(0.10, 0.20, lum)) * smoothstep(-4200.0, -2600.0, vC / uCell) * (1.0 - smoothstep(25.0, 60.0, vE));
+        img = mix(vec3(lum), img, uTint.w) * uTint.rgb;
+        float t = clamp((vE - uRange.x) / (uRange.y - uRange.x), 0.0, 1.0); img = mix(mix(vec3(0.11, 0.15, 0.07), vec3(0.20, 0.18, 0.13), t), img, uSatOn);
+        vec3 n = normalize(vec3(-vG.x * uEx, 1.0, -vG.y * uEx)); float l = dot(n, uSun), sl = length(vG);
+        float shade = mix(0.42, 1.34, smoothstep(-0.15, 1.0, l)) * (1.0 - 0.34 * smoothstep(0.0, 70.0, vS) * (1.0 - 0.7 * uGrey)); shade = mix(shade, 0.92, uGrey * 0.55);
+        vec3 c = img * shade;
+        float sn = uWhite * smoothstep(-0.10, 0.22, fbm(q / 420.0) - 0.42 + (0.35 - sl) * 0.5); c = mix(c, vec3(0.74, 0.79, 0.87) * shade, sn * 0.88);
+        if (vC > 0.0 || wet > 0.01) {
+          float d = max(0.0, vC / uCell), far = smoothstep(300.0, 9000.0, d), lee = smoothstep(300.0, 2400.0, d), big = min(1.0, uWave / 3.5);
+          float ph = swell(vP, uWaveDir, uCell, uTime), cr = sin(ph), rip = fbm(q / 130.0 + uWaveDir * uTime * 0.35) - 0.5, rip2 = fbm(q / 52.0 - uWaveDir * uTime * 0.5) - 0.5;
+          vec3 V = normalize(cameraPosition - vec3(vP.x, 0.0, vP.y)); vec3 wn = normalize(vec3((rip + rip2 * 0.6) * 0.30 - uWaveDir.x * cos(ph) * 0.16 * big * lee, 1.0, (rip2 - rip * 0.6) * 0.30 - uWaveDir.y * cos(ph) * 0.16 * big * lee));
+          float fr = 0.03 + 0.75 * pow(1.0 - max(0.0, dot(wn, V)), 4.0); vec3 sea = mix(vec3(0.020, 0.105, 0.130), vec3(0.006, 0.034, 0.068), far);
+          sea = sea * (0.86 + 0.9 * dot(wn, uSun) * 0.4) * (1.0 + 0.22 * big * lee * cos(ph + 0.5)); sea = mix(sea, uHorizon * mix(0.62, 0.8, uGrey), fr);
+          sea += vec3(1.0, 0.93, 0.8) * pow(max(0.0, dot(reflect(-uSun, wn), V)), 90.0) * 0.55 * (1.0 - uGrey) * (1.0 - uNight);
+          vec2 k = vec2(dot(q, vec2(-uWaveDir.y, uWaveDir.x)) / 620.0, floor((ph - 1.5708) / 6.28318 + 0.5) * 3.7); float cap = vnoise(k) * 0.7 + vnoise(k * vec2(3.3, 1.0) + 5.0) * 0.3;
+          sea = mix(sea, vec3(0.72, 0.78, 0.80), lee * smoothstep(0.0, 0.22, cap - (0.84 - 0.20 * big) - (1.0 - cr) * 3.2 + rip2 * 0.16) * 0.62);
+          c = mix(c, sea, max(max(smoothstep(90.0, 650.0, d), wet), (1.0 - uSatOn) * step(0.0, vC)));
+          float br = sin(uTime * 0.6 + fbm(q / 1700.0) * 14.0), surf = 28.0 + min(uWave, 6.0) * (17.0 + 7.0 * br); c = mix(c, vec3(0.78, 0.82, 0.82), (1.0 - smoothstep(surf * 0.3, surf * 1.7, d + (rip + rip2) * 90.0)) * 0.55 * step(0.0, vC) * (1.0 - 0.9 * wet));
+        }
+        c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.92, 0.99, 1.06), uGrey * 0.45) * (1.0 - 0.18 * uGrey);
+        c = mix(c, c * vec3(0.13, 0.20, 0.40) + vec3(0.002, 0.005, 0.016), uNight) * mix(vec3(1.0), vec3(1.30, 0.84, 0.68), uDusk * (1.0 - uNight));
+        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * 0.78);
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }` });
 
   /* Sides: the land is a block cut out of the world, so its edges show soil layers, or water over sand. */
   const DEPTH = HALF * 0.075, sideN = (N - 1) * 4, sp = new Float32Array(sideN * 6 * 3), sTop = new Float32Array(sideN * 6), sSea = new Float32Array(sideN * 6), sNor = new Float32Array(sideN * 6 * 3), sideIdx = [];
@@ -209,12 +248,25 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
   /* The sea point farthest from any coast, for the wave forecast. Null when there is no open water in view. */
   function openWater() { let b = -1; for (let k = 0; k < coast.length; k++) if (sea[k] && (b < 0 || coast[k] > coast[b])) b = k; return b < 0 || coast[b] < 2000 ? null : { x: -HALF + (b % N) * STEP, z: -HALF + Math.floor(b / N) * STEP }; }
 
+  const SIDE = { cartoon: ['#6fb557', '#b98556', '#9a6a48', '#7b5342', '#3fb2d2', '#2a86bd', '#e6c787'], real: ['#4a5138', '#5b5140', '#4b4236', '#3a342c', '#1f5468', '#123a50', '#6f6552'] };
+  const SKY = { cartoon: [PAL.zenith, PAL.horizon, PAL.below], real: ['#3f7fc0', '#d9e4ec', '#aebfca'] };
+  let isReal = false;
+  function setReal(on) {
+    if (on === isReal) return; isReal = on; land.material = on ? realMat : cartoonMat; weather.setReal(on);
+    ['c1', 'c2', 'c3', 'c4', 'cW', 'cW2', 'cSand'].forEach((k, i) => side.material.uniforms[k].value.set(SIDE[on ? 'real' : 'cartoon'][i])); ['zenith', 'horizon', 'below'].forEach((k, i) => fair[k].set(SKY[on ? 'real' : 'cartoon'][i])); paintSky(U.uGrey.value);
+  }
+  function setPicture(cv, us, half, aniso) {
+    const x = new THREE.CanvasTexture(cv); x.colorSpace = THREE.SRGBColorSpace; x.flipY = false; x.anisotropy = aniso;
+    if (half) { realU.uSat2.value = x; realU.uIn.value = half; realU.uSat2On.value = 1; } else { realU.uSat.value = x; realU.uSatOn.value = 1; }
+    us ? realU.uTint.value.set(1.12, 1.12, 1.08, 1.12) : realU.uTint.value.set(1.35, 1.45, 1.5, 0.92);   // the Sentinel set is darker and redder
+  }
+
   const fleet = createFleet(group, U, maxAircraft);
   return {
     group, setHeights, setWater, fleet,
     /* Metres to the nearest coast: positive over the sea. */
     room(x, z) { const i = Math.round((x + HALF) / STEP), j = Math.round((z + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : coast[j * N + i]; },
-    setWeather, openWater, setSky, lamp(on) { landU.uLamp.value = on ? 1 : 0; },
+    setWeather, openWater, setSky, setReal, setPicture, lamp(on) { landU.uLamp.value = on ? 1 : 0; },
     update(t, near, far, camera, still) {
       U.uTime.value = t; let f = 0;
       if (hasWeather) { const n = weather.update(t, landU.uEx.value, still, camera); f = n.fog; U.uGrey.value = n.grey; U.uWhite.value = n.snow; U.uWave.value = n.wave; paintSky(n.grey); weather.face(camera.position); }

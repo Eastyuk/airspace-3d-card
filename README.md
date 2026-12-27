@@ -11,14 +11,32 @@ A Home Assistant dashboard card that shows live aircraft over a 3D vector model 
   <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/phone.jpg" alt="Phone layout" height="360">
 </p>
 
-*Pictures: demo traffic over Grenoble, France. The card draws the same view for your own location. Demo aircraft show a drawn placeholder picture; real traffic shows the aircraft photo from the data source.*
+**Or make it a cartoon.** Painted land and sea, toy aircraft, and your real weather, waves, night sky and moon:
 
-The card reads your home location from Home Assistant, downloads open elevation data for that area, and draws it as glowing contour lines or a wireframe grid. Aircraft from the Flightradar24 integration fly over it at true altitude.
+![Cartoon style by day, with clouds and toy aircraft](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-day.jpg)
+
+<p>
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-night.jpg" alt="Cartoon style at night, with stars and a lit house" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-storm.jpg" alt="Cartoon style in a storm, with rain and rough sea" width="49%">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-snow.jpg" alt="Cartoon style in snow" height="330">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-phone.jpg" alt="Cartoon style on a phone, with the range list open" height="330">
+</p>
+
+**Or real satellite pictures,** with the same weather, waves, night sky and moon:
+
+![Realistic style with satellite pictures](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/real-day.jpg)
+
+*Pictures: demo traffic over Grenoble, France, for the cartoon over Rio de Janeiro and Queenstown, and for the realistic style over Honolulu. The card draws the same view for your own location. Demo aircraft show a drawn placeholder picture; real traffic shows the aircraft photo from the data source.*
+
+The card reads your home location from Home Assistant, downloads open elevation data for that area, and draws it as glowing contour lines, a wireframe grid, a cartoon or a satellite picture. Aircraft from the Flightradar24 integration fly over it at true altitude.
 
 ## Features
 
 - Terrain for any location on Earth. Nothing about the location is stored in this repository or in the card file.
-- Contour view (sectional-chart style, with index contours and coastline) or grid view.
+- Four styles, from one button: contour (sectional-chart style, with index contours and coastline), grid, cartoon and realistic (satellite pictures).
+- Cartoon and realistic show lakes and sea, the weather from your Home Assistant weather entity, the real wave height, dusk and night, and the moon at its real place and phase. Nothing to set up. See [Weather](#weather).
 - Each aircraft has a drop line to the ground, a one-minute leader, and an ATC-style tag (callsign, altitude in hundreds of feet, climb arrow, ground speed).
 - Ticker with the nearest aircraft: distance, direction, altitude and elevation angle from home. Tap one to select it.
 - Selected aircraft: azimuth and elevation from home, slant range, height above home, terrain height below, track at altitude.
@@ -28,7 +46,7 @@ The card reads your home location from Home Assistant, downloads open elevation 
 - A **?** button opens a key that points at every control and explains it, with a legend for the ATC view. Numbers follow the number format in your Home Assistant profile.
 - Range rings in miles, kilometres or nautical miles.
 - Watched flights: pick out chosen aircraft by flight number, callsign or tail number. They get their own colour, are always labelled, and come first in the ticker. Add them from the card itself or from the config.
-- Two terrain sizes with an Area switch. Each device remembers its own choice, so a phone can stay small while a PC shows more land.
+- A range button: set sizes, or type any range from 5 to 80 km (about 4 to 50 miles). Each device remembers its own choice, so a phone can stay small while a PC shows more land.
 - three.js is bundled. No CDN is needed at run time.
 
 ## Requirements
@@ -86,24 +104,24 @@ The card works best as the only card in a **Panel** view.
 | `entity` | `sensor.flightradar24_current_in_area` | Sensor with a `flights` attribute. |
 | `title` | `Airspace` | Heading text. |
 | `latitude`, `longitude` | Home Assistant home | Centre of the model. |
-| `radius_km` | `24` | Half-width of the terrain square (5 to 80). This is the small size of the Area switch. |
-| `radius_wide_km` | `40` | Half-width of the large size of the Area switch (5 to 80). The switch shows only when this is larger than `radius_km`. Set `0` to hide the switch. |
-| `radius_far_km` | none | Half-width of a third, largest size of the Area switch (up to 80). It shows only when it is larger than `radius_wide_km`. The grid spacing grows with it, so it draws about as many lines as the large size. |
+| `radius_km` | `24` | Half-width of the terrain square (5 to 80). This is the small size in the range list. |
+| `radius_wide_km` | `40` | Half-width of the large size in the range list (5 to 80). The range button shows only when this is larger than `radius_km`. Set `0` to hide it. |
+| `radius_far_km` | none | Half-width of a third, largest size in the range list (up to 80). It shows only when it is larger than `radius_wide_km`. The grid spacing grows with it, so it draws about as many lines as the large size. |
 | `grid_m` | `200` | Terrain grid spacing in metres (50 to 1000). |
 | `rings` | `[3, 5, 10]` | Range ring radii, six at most. A ring larger than the terrain area in use is not drawn. |
 | `ring_unit` | `mi` | `mi`, `km` or `nm`. Also used for distances in the ticker and data card. |
 | `places` | none | List of `{name, lat, lon}` labels for orientation. |
 | `ticker` | `5` | Number of nearest aircraft in the ticker. `0` or `false` hides it. |
 | `view` | `orbit` | Start view: `orbit`, `top` or `house`. |
-| `terrain_style` | `contour` | `contour`, `grid` or `cartoon`. Cartoon paints the land and sea from the height data and shows small 3D aircraft. |
-| `water_map` | `true` | Cartoon only. Reads water shapes from OpenFreeMap (OpenStreetMap data), about 1 to 2 MB the first time, then kept on the device. They show lakes, and stop land below sea level being painted as sea. The requests show that service your region, not your address. `false` uses heights only. |
-| `weather` | `auto` | Cartoon only. `auto` follows your weather entity, `false` turns weather off, and a condition such as `rainy`, `snowy` or `lightning-rainy` stays fixed. See [Weather](#weather). |
+| `terrain_style` | `contour` | `contour`, `grid`, `cartoon` or `realistic`. Cartoon paints the land and sea from the height data and shows small 3D aircraft. Realistic lays satellite pictures over the land. See [Satellite pictures](#satellite-pictures). |
+| `water_map` | `true` | Cartoon and realistic. Reads water shapes from OpenFreeMap (OpenStreetMap data), about 1 to 2 MB the first time, then kept on the device. They show lakes, and stop land below sea level being painted as sea. The requests show that service your region, not your address. `false` uses heights only. |
+| `weather` | `auto` | Cartoon and realistic. `auto` follows your weather entity, `false` turns weather off, and a condition such as `rainy`, `snowy` or `lightning-rainy` stays fixed. See [Weather](#weather). |
 | `weather_entity` | first found | The weather entity to follow. |
-| `waves` | `auto` | Cartoon only. `auto` looks up the wave height when open sea is in view, a number sets it in metres, and `false` works it out from the wind. |
-| `time_of_day` | `auto` | Cartoon only. `auto` follows the sun at home: day, dusk and night, with the moon where it really is and in its real phase. `day`, `dusk` or `night` stays fixed. |
+| `waves` | `auto` | Cartoon and realistic. `auto` looks up the wave height when open sea is in view, a number sets it in metres, and `false` works it out from the wind. |
+| `time_of_day` | `auto` | Cartoon and realistic. `auto` follows the sun at home: day, dusk and night, with the moon where it really is and in its real phase. `day`, `dusk` or `night` stays fixed. |
 | `ships_entity` | none | Cartoon only. A sensor with a list of ships, drawn as toy boats. See [Ships](#ships). |
 | `aircraft_icons` | `true` | Draw each aircraft as a plane shape turned to its track (wide-body, jet, propeller or helicopter, from the aircraft type code). `false` gives the plain dot in 3D and the triangle in the ATC view. |
-| `exaggeration` | auto | Vertical scale of the Auto button, 1 to 20. Auto makes relief × scale about 6 % of the area width, rounded to 0.5, from ×1 to ×10. Example: ×1.5 in the Alps, ×6 in low hills, ×10 on flat land. The bar shows three buttons: ×1, the auto value (for example ×6) and twice the auto value. Aircraft get the stretch only up to a band a little above the highest land; above it they rise at true scale, so airliners at cruise stay in view. The data card always shows true altitudes. |
+| `exaggeration` | auto | Vertical scale of the Auto button, 1 to 20. Auto makes relief × scale about 6 % of the area width, rounded to 0.5, from ×1 to ×10. Example: ×1.5 in the Alps, ×6 in low hills, ×10 on flat land. The scale button opens a list: ×1, the auto value (for example ×6) and twice the auto value. Aircraft get the stretch only up to a band a little above the highest land; above it they rise at true scale, so airliners at cruise stay in view. The data card always shows true altitudes. |
 | `contour_interval_ft` | auto | Contour interval. Auto picks 10 to 2000 ft from the relief in view (highest minus lowest land), for about 28 lines at most. |
 | `contour_index_every` | auto | Every n-th contour is a bright index contour. Auto puts the bright lines on round heights (4 or 5). With your own `contour_interval_ft` the default is 4. |
 | `eye_height_ft` | `400` | Eye height above home in the From home view. |
@@ -169,9 +187,18 @@ Small airports, frequencies and navaid frequencies show as you zoom in, so the m
 
 **Not for navigation.** The data is a snapshot and can be out of date. Airspace boundaries (Class B, C, D) are not shown. Data blocks can overlap in busy airspace.
 
+## Satellite pictures
+
+The realistic style lays satellite or aerial pictures over the terrain. No key or account is needed.
+
+- **United States:** [USGS The National Map](https://basemap.nationalmap.gov/), sharp aerial pictures in the public domain.
+- **Everywhere else:** [Sentinel-2 cloudless](https://cloudless.eox.at) 2016 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). About 10 m per pixel, so softer.
+
+The first load fetches a few MB for the range in use, then keeps the picture on the device. A sharper picture covers the few kilometres round home. The requests show the picture service your area, and the sharp ones narrow it to a few kilometres. The other styles never ask. The pictures are not live: they can be some years old. Close to the ground, in From home, they look soft.
+
 ## Weather
 
-The cartoon style shows the weather from any Home Assistant weather entity: clouds, rain, snow, fog, thunderstorms and grey skies. Clouds drift with the wind. Rain and snow fall only under the clouds, and clouds keep away from home, so the aircraft stay easy to see. It needs no setup. With no weather entity, the sky is clear.
+The cartoon and realistic styles show the weather from any Home Assistant weather entity: clouds, rain, snow, fog, thunderstorms and grey skies. Clouds drift with the wind. Rain and snow fall only under the clouds, and clouds keep away from home, so the aircraft stay easy to see. It needs no setup. With no weather entity, the sky is clear.
 
 When open sea is in view, the swell follows the real wave height from [Open-Meteo](https://open-meteo.com/), which needs no key and is free for non-commercial use. The card asks once an hour, for a point at sea rounded to 0.1 degrees, so the service sees your region and not your address. If there is no answer, the card works out the waves from the wind. `waves: false` never asks.
 
@@ -231,7 +258,7 @@ Things to know:
 
 ## Terrain area
 
-The Area buttons in the bottom bar switch between `radius_km` and `radius_wide_km`. The labels show the two sizes in your ring unit.
+The range button in the bottom bar opens a list with `radius_km`, `radius_wide_km` and, when set, `radius_far_km`, in your ring unit. Under them is a box for any range from 5 to 80 km. Above the large size the terrain grid gets wider, and below the small size it gets finer. Aircraft show only as far as your flight sensor reaches.
 
 - The choice is kept in the browser, for each device separately. On first use the card picks the large size on screens 800 px wide or more, and the small size on narrower screens.
 - The large size draws about 2.7 times as many lines as the small size at the defaults. If a phone feels slow, use the small size.
@@ -266,7 +293,7 @@ Terrain data comes from several open sources, which depend on the region. See th
 | "Home location is not set in Home Assistant" | Home Assistant has no home location (or it is 0, 0). | Set it in Settings → System → General, or add `latitude` and `longitude` to the card. |
 | "... not found · demo traffic" | The sensor in `entity` does not exist. | Install the Flightradar24 integration, or set `entity` to your sensor. |
 | "Terrain download failed ... flat terrain" (red dot) | The browser could not download the terrain tiles. | Check internet access and content blockers, then reload. |
-| The terrain looks flat, but the status is normal and "home ... ft" is correct | Display scale. One hill is small in a 50 to 80 km view. | Press the third scale button, press the smaller Area button, or set a smaller `contour_interval_ft`. For a close-up use `radius_km: 10` and `grid_m: 100`. |
+| The terrain looks flat, but the status is normal and "home ... ft" is correct | Display scale. One hill is small in a 50 to 80 km view. | Choose the last entry in the scale list, choose a smaller range, or set a smaller `contour_interval_ft`. For a close-up use `radius_km: 10` and `grid_m: 100`. |
 | "Custom element doesn't exist: airspace-3d-card" | The browser has not loaded the card file. | Reload the browser. In the phone app: Settings → Companion app → Debugging → Reset frontend cache. |
 | The terrain is in the wrong place | `latitude` and `longitude` are swapped or have the wrong sign. | West longitudes and south latitudes are negative. |
 
