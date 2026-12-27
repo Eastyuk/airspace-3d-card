@@ -69,6 +69,13 @@ export const HTML = `
   <div class="note" aria-live="polite"></div>
   <div class="wl"></div>
 </div>
+<div class="pop menu views" hidden role="dialog" aria-label="View choices">
+  <button data-b="v-orbit"><b>Orbit</b><span>Circles your home</span></button>
+  <button data-b="v-house"><b>From home</b><span>Look up from your house</span></button>
+  <button data-b="v-top"><b>Top</b><span>Straight down, like a map</span></button>
+  <button data-b="v-atc"><b>ATC</b><span>Radar screen with airports</span></button>
+  <button data-b="v-pilot"><b>Pilot's view</b><span></span></button>
+</div>
 <div class="pop menu scales" hidden role="dialog" aria-label="Vertical scale choices">
   <button data-b="x1"><b>×1</b><span>True scale</span></button>
   <button data-b="xa"><b></b><span>Auto, set for this land</span></button>
@@ -87,9 +94,9 @@ export const HTML = `
   <button data-b="s-realistic"><b>Realistic</b><span>Satellite pictures</span></button>
 </div>
 <div class="help" hidden role="dialog" aria-label="Help"><div class="marks"></div><div class="key"></div></div>
-<div class="bot"><div class="ticker" aria-label="Nearest aircraft"></div>
+<div class="bot"><div class="cockpit" hidden><b></b><span></span><button data-b="p-exit">Leave</button></div><div class="ticker" aria-label="Nearest aircraft"></div>
 <nav class="bar" aria-label="View controls">
-  <div class="grp" role="group" aria-label="View"><button data-b="v-orbit" aria-pressed="true">Orbit</button><button data-b="v-house" aria-pressed="false">From home</button><button data-b="v-top" aria-pressed="false">Top</button><button data-b="v-atc" aria-pressed="false" hidden title="Radar-style plan view">ATC</button></div>
+  <div class="grp" role="group" aria-label="View"><button data-b="view" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Choose where you look from"><span class="val"></span><span class="car" aria-hidden="true">▴</span></button></div>
   <div class="grp" role="group" aria-label="Vertical scale"><button data-b="scale" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Vertical scale: how tall the land is drawn"><span class="val"></span><span class="car" aria-hidden="true">▴</span></button></div>
   <div class="grp" role="group" aria-label="Terrain style"><button data-b="style" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Choose how the land is drawn"><span class="sty"></span><span class="car" aria-hidden="true">▴</span></button></div>
   <div class="grp area" role="group" aria-label="Terrain area" hidden><button data-b="range" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Range: how far the land reaches from home"><span class="val"></span><span class="car" aria-hidden="true">▴</span></button></div>
@@ -200,6 +207,12 @@ button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outli
 .pop.menu>button{display:grid;gap:2px;text-align:left;padding:7px 10px}
 .pop.menu>button b{font-weight:400}
 .pop.menu>button[hidden]{display:none}
+.pop.menu>button:disabled{opacity:.45;cursor:default}
+.cockpit{pointer-events:auto;justify-self:center;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:center;max-width:100%;box-sizing:border-box;background:rgba(7,16,18,.86);border:1px solid var(--a3d-line);border-radius:10px;padding:7px 8px 7px 14px;font-family:var(--a3d-font-data);font-size:12px;letter-spacing:.02em;text-transform:none;color:var(--a3d-text);font-variant-numeric:tabular-nums}
+.cockpit[hidden]{display:none}
+.cockpit b{color:var(--a3d-amber)}
+.cockpit button,.card button.pv{font-family:var(--a3d-font-ui);font-size:11px;letter-spacing:.08em;color:var(--a3d-text);background:none;border:1px solid var(--a3d-line);padding:5px 10px;cursor:pointer}
+.card button.pv{display:block;width:100%;margin-top:8px;padding:7px 10px;color:var(--a3d-grid);border-color:var(--a3d-grid)}
 .pop.menu .any{display:grid;gap:5px;padding:6px 4px 2px;margin-top:2px;border-top:1px solid var(--a3d-line)}
 .pop.menu .any label,.pop.menu .any .hint{color:var(--a3d-muted);font-size:10px;letter-spacing:.03em}
 .pop.menu .any label{letter-spacing:.1em;text-transform:uppercase}
@@ -625,11 +638,11 @@ export function createScene(root, o) {
     setStatus('live', 'Live · ' + label + ' · fix ' + new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   }
 
-  function reselect() { if (pendingSel !== null && traffic.has(pendingSel)) select(pendingSel); pendingSel = null; }
+  function reselect() { if (pendingSel !== null && traffic.has(pendingSel)) { select(pendingSel); if (wantPilot && canFly(traffic.get(pendingSel))) setMode('pilot'); } pendingSel = null; wantPilot = false; }
 
   /* Selection card */
   const card = q('.card');
-  function select(id) { selectedId = id; selShip = null; card.classList.remove('up'); lastTick = 0; renderCard(true); }
+  function select(id) { if (mode === 'pilot' && (id === null || !canFly(traffic.get(id)))) { selectedId = id; setMode('orbit'); } selectedId = id; selShip = null; card.classList.remove('up'); lastTick = 0; renderCard(true); }
   const TICK = o.ticker | 0, tickerEl = q('.ticker'); let lastTick = 0, tickKey = '';
   tickerEl.addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; for (const a of traffic.values()) if (String(a.id) === b.dataset.id) { select(a.id === selectedId ? null : a.id); break; } });
   const C8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -648,6 +661,7 @@ export function createScene(root, o) {
   }
   let cardKey = '';
   function renderCard(force) {
+    if (mode === 'pilot') { card.hidden = true; cardKey = ''; return; }   // in the cockpit the strip above the ticker shows the numbers
     if (selShip) { const s = isCart() && !atc && shipList().find(q => q.id === selShip.id); if (s) return renderShip(s, force); selShip = null; }
     const a = selectedId && traffic.get(selectedId);
     if (!a) { card.hidden = true; cardKey = ''; return; }
@@ -676,14 +690,16 @@ export function createScene(root, o) {
     /* Watch button: add this aircraft to the integration's watch list, or remove it. */
     const we = watch.find(w => w.id === a.id), wq = f.flight_number || f.aircraft_registration || (/^(blocked|n\/a|unknown)?$/i.test((f.callsign || '').trim()) ? '' : f.callsign);   // blocked (FAA LADD) aircraft: nothing FR24 can track
     const wState = a.demo ? '' : a.hl ? (we && !we.fixed && o.watch?.onRemove ? 'unwatch' : 'watched') : (o.watch?.canAdd && wq ? 'watch' : '');
-    const key = a.id + '|' + (f.aircraft_photo_medium || '') + '|' + wState;
+    const fly = canFly(a), key = a.id + '|' + (f.aircraft_photo_medium || '') + '|' + wState + '|' + fly;
     if (force || key !== cardKey) {
       const wBtn = wState === 'watch' ? `<button class="wb" title="Add ${esc(wq)} to the watch list">Watch</button>` : wState === 'unwatch' ? `<button class="wb" title="Remove from the watch list">Unwatch</button>` : wState === 'watched' ? `<button class="wb" disabled title="Watched from the card config">Watched</button>` : '';
       card.innerHTML = `<header><div><h2>${esc(a.cs)}</h2><div class="type">${esc([f.aircraft_model, f.aircraft_code].filter(Boolean).join(' · '))}</div></div><span class="hb">${wBtn}<button class="x" aria-label="Close">Close</button></span></header>`
         + (f.aircraft_photo_medium ? `<img alt="Photo of ${esc(a.cs)}" src="${esc(f.aircraft_photo_medium)}">` : '')
+        + (fly ? `<button class="pv">Pilot's view</button>` : '')
         + `<dl></dl>`
         + (a.demo ? '' : `<div class="links"><a href="https://www.flightradar24.com/${encodeURIComponent(a.cs)}/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Flightradar24</a>${f.aircraft_icao_24bit ? `<a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(String(f.aircraft_icao_24bit).toLowerCase())}" target="_blank" rel="noopener">ADS-B Exchange</a>` : ''}</div>`);
       card.querySelector('button.x').addEventListener('click', () => select(null));
+      card.querySelector('button.pv')?.addEventListener('click', () => setMode('pilot'));
       const wb = card.querySelector('button.wb:not(:disabled)');
       if (wb) wb.addEventListener('click', () => { if (wState === 'watch') o.watch.onAdd(wq.toUpperCase()); else if (we) o.watch.onRemove(we.query); wb.disabled = true; wb.textContent = 'Sent'; });
       cardKey = key; card.hidden = false;
@@ -695,10 +711,29 @@ export function createScene(root, o) {
   let mode = 'orbit';
   const EYE_M = o.eyeHeightM;
   function press(group, on) { group.forEach(id => B(id).setAttribute('aria-pressed', String(id === on))); }
+  /* Pilot's view: the camera sits in the selected aircraft, looks along its track and moves with it. Drag to look around.
+     Heights are true to scale, as in From home; the scale in use before comes back afterwards. */
+  let pilotPrev = null, pilotHdg = 0, pilotAt = 0, wantPilot = o.view === 'pilot';
+  function canFly(a) { if (!a) return false; const s = stateNow(a, Date.now()), lim = HALF * (mode === 'pilot' ? 1.2 : 1.05); return Math.abs(s.x) < lim && Math.abs(s.z) < lim; }
+  const aheadOf = (a, s) => (4 + 9 * Math.min(1, s.altFt / 30000)) * Math.PI / 180 - Math.max(-0.12, Math.min(0.12, a.gs > 30 ? a.vs / 101.27 / a.gs : 0));   // look down a little more from high up
+  function flyPilot(now, tnow) {
+    const a = traffic.get(selectedId);
+    if (!canFly(a)) { const cs = a?.cs; setMode('orbit'); if (cs) { statusText.textContent = `${cs} left the area`; } return; }
+    const s = stateNow(a, now), gy = groundM(s.x, s.z) * EXAG; let p = new THREE.Vector3(s.x, a.onGround ? gy + 20 : Math.max(gy + 20, airY(s.altFt * FT)), s.z);
+    if (a.blendFrom) p = a.blendFrom.clone().lerp(p, Math.min(1, (tnow - a.blendStart) / 1500));
+    const dt = Math.min(0.5, (tnow - pilotAt) / 1000); pilotAt = tnow; let turn = a.trk * Math.PI / 180 - pilotHdg; turn = Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 1.4)); pilotHdg += turn;
+    const d = controls.target.clone().sub(camera.position), c = Math.cos(turn), n = Math.sin(turn); d.set(d.x * c - d.z * n, d.y, d.x * n + d.z * c);
+    camera.position.set(p.x, p.y + 8, p.z); controls.target.copy(camera.position).add(d); camera.lookAt(controls.target); camera.updateMatrixWorld();
+    const cp = q('.cockpit'), hd = (a.trk % 360 + 360) % 360, txt = a.onGround ? `on the ground · ${fmt(a.gs)} kt` : `${fmt(Math.round(s.altFt / 10) * 10)} ft · ${fmt(a.gs)} kt · heading ${fmt(hd)}° ${C8[Math.round(hd / 45) % 8]}${Math.abs(a.vs) > 100 ? ` · ${a.vs > 0 ? 'climbing' : 'descending'} ${fmt(Math.abs(a.vs))} fpm` : ''}`;
+    if (cp.dataset.t !== a.cs + txt) { cp.dataset.t = a.cs + txt; cp.querySelector('b').textContent = a.cs; cp.querySelector('span').textContent = txt; }
+  }
+  const VIEW_NAMES = { orbit: 'Orbit', house: 'From home', top: 'Top', pilot: 'Pilot' };
+  function showView() { B('view').querySelector('.val').textContent = atc ? 'ATC' : VIEW_NAMES[mode]; press(['v-orbit', 'v-house', 'v-top', 'v-pilot', 'v-atc'], atc ? 'v-atc' : 'v-' + mode); }
   function setMode(m, rotate) {
+    if (m === 'pilot' && !canFly(traffic.get(selectedId))) m = 'orbit';
+    if (mode === 'pilot' && m !== 'pilot') { if (pilotPrev && vmode === 'x1') setExag(pilotPrev, true); pilotPrev = null; }
     if (m !== 'top' && atc) setAtc(false);
-    B('v-atc').hidden = m !== 'top';
-    mode = m; press(['v-orbit', 'v-house', 'v-top'], 'v-' + m);
+    mode = m; showView(); q('.cockpit').hidden = m !== 'pilot'; root.classList.toggle('piloting', m === 'pilot'); camera.userData.flying = m === 'pilot';
     controls.enableZoom = controls.enablePan = controls.enableRotate = true; controls.minDistance = 50; controls.maxDistance = HALF * 6;
     controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI * 0.495; controls.autoRotate = false; camera.fov = 50;
     const k = VH / 24000, kTop = HALF / 24000;
@@ -709,6 +744,12 @@ export function createScene(root, o) {
       const top = airY(40000 * FT) - homeY(), d0 = Math.hypot(9000, 15000, 27000) * k, d = Math.min(d0 * 1.2, Math.max(d0, top / 0.337)), lift = Math.min(d * 0.25, Math.max(0, top - 0.337 * d)), kd = d / d0 * k;
       controls.target.set(0, homeY() + lift, 0); camera.position.set(9000 * kd, homeY() + lift + 15000 * kd, 27000 * kd); controls.autoRotate = !prefersReduced && o.autoRotate && rotate !== false; controls.autoRotateSpeed = 0.35; }
     else if (m === 'top') { controls.target.set(0, 0, 0); camera.position.set(0, 62000 * kTop, 1); controls.enableRotate = false; }
+    else if (m === 'pilot') {
+      const a = traffic.get(selectedId), s = stateNow(a, Date.now()); pilotPrev = vmode === 'x1' ? null : vmode; if (pilotPrev) setExag('x1', true);
+      pilotHdg = a.trk * Math.PI / 180; pilotAt = performance.now(); const down = aheadOf(a, s); camera.position.set(s.x, airY(s.altFt * FT), s.z);
+      controls.target.copy(camera.position).add(new THREE.Vector3(Math.sin(pilotHdg) * Math.cos(down), -Math.sin(down), -Math.cos(pilotHdg) * Math.cos(down)).multiplyScalar(0.6));
+      controls.enableZoom = false; controls.enablePan = false; controls.minDistance = 0.01; controls.maxDistance = 2; controls.minPolarAngle = 0.05; controls.maxPolarAngle = Math.PI * 0.95; controls.rotateSpeed = 0.35; camera.fov = W < 640 ? 72 : 62;
+    }
     else {
       if (vmode !== 'x1') setExag('x1');
       const eye = homeY() + EYE_M;
@@ -716,16 +757,16 @@ export function createScene(root, o) {
       controls.enableZoom = false; controls.enablePan = false; controls.minDistance = 0.01; controls.maxDistance = 2; controls.minPolarAngle = 0.05; controls.maxPolarAngle = Math.PI * 0.62;
       controls.rotateSpeed = 0.35; camera.fov = 60;
     }
-    if (m !== 'house') controls.rotateSpeed = 1;
+    if (m !== 'house' && m !== 'pilot') controls.rotateSpeed = 1;
     home.visible = m !== 'house'; homeEl.hidden = m === 'house'; ringEls.forEach(e => { e.hidden = m === 'house'; });
-    camera.updateProjectionMatrix(); controls.update();
+    camera.updateProjectionMatrix(); controls.update(); lastSub = 0; renderCard(true);
   }
   function xl(v) { return '×' + fmt(v, v % 1 ? 1 : 0); }
   function setExag(vm, keepCam) {
     const x = V_OF[vm], ratio = keepCam ? 1 : x / EXAG, dir = controls.target.clone().sub(camera.position); vmode = vm; EXAG = x; press(['x1', 'xa', 'x2a'], vm); if (vm !== 'flat') B('scale').querySelector('.val').textContent = xl(x);
     applyHeights(); toon?.setHeights(EXAG); applyContourHeights(); applyGlow(); solidGeo.computeBoundingSphere(); lineGeo.computeBoundingSphere(); seaGeo.computeBoundingSphere(); drapeRings(); placeHome();
     if (mode === 'house') { camera.position.y = homeY() + EYE_M; controls.target.copy(camera.position).add(dir); }
-    else { controls.target.y *= ratio; camera.position.y *= ratio; }
+    else if (mode !== 'pilot') { controls.target.y *= ratio; camera.position.y *= ratio; }
     controls.update();
   }
   /* ATC view: flat plan view drawn in 2D, Top mode only. Heights go flat; the 3D canvas stays for touch input. */
@@ -753,25 +794,27 @@ export function createScene(root, o) {
   function setAtc(v) {
     if ((v && mode !== 'top') || v === atc) return;
     if (v) loadAirports(); const apc = q('.credit.ap'); if (apc) apc.hidden = !v || !o.airportsUrl;
-    atc = v; B('v-atc').setAttribute('aria-pressed', String(v)); root.classList.toggle('atcon', v); atcCv.hidden = !v;
+    atc = v; showView(); root.classList.toggle('atcon', v); atcCv.hidden = !v;
     if (v) { atcPrev = vmode; setExag('flat', true); } else { setExag(atcPrev || 'xa', true); atcPrev = null; }
     q('[aria-label="Vertical scale"]').hidden = v; atcKey = ''; lastSub = 0;
     traffic.forEach(a => { a.el.dataset.t = ''; });
   }
-  B('v-atc').onclick = () => setAtc(!atc);
-  B('v-orbit').onclick = () => setMode('orbit'); B('v-house').onclick = () => setMode('house'); B('v-top').onclick = () => setMode('top');
+  B('v-atc').onclick = () => { openMenu(null); if (mode !== 'top') setMode('top'); setAtc(!atc); };
+  B('v-orbit').onclick = () => { openMenu(null); setMode('orbit'); }; B('v-house').onclick = () => { openMenu(null); setMode('house'); }; B('v-top').onclick = () => { openMenu(null); setAtc(false); setMode('top'); };
+  B('v-pilot').onclick = () => { openMenu(null); setMode('pilot'); }; B('p-exit').onclick = () => setMode('orbit');
   for (const v of ['x1', 'xa', 'x2a']) B(v).onclick = () => { setExag(v); openMenu(null); };
   for (const t of ['contour', 'grid', 'cartoon', 'realistic']) B('s-' + t).onclick = () => { setTerrainStyle(t); openMenu(null); };
   /* Scale, range and style each have one button that shows the choice in use and opens its list above itself. One list is open at a time. */
-  const MENUS = { scale: q('.pop.scales'), range: q('.pop.ranges'), style: q('.pop.styles') };
+  const MENUS = { view: q('.pop.views'), scale: q('.pop.scales'), range: q('.pop.ranges'), style: q('.pop.styles') };
   function openMenu(id) {
+    if (id === 'view') { const a = traffic.get(selectedId), ok = canFly(a); B('v-pilot').disabled = !ok; B('v-pilot').querySelector('span').textContent = ok ? `Fly along in ${a.cs}` : a ? `${a.cs} is too far away` : 'Tap a plane first'; }
     for (const k in MENUS) { const on = k === id; MENUS[k].hidden = !on; B(k).setAttribute('aria-expanded', String(on)); B(k).setAttribute('aria-pressed', String(on)); }
     if (!id) return;
     const m = MENUS[id], w = root.getBoundingClientRect(), b = B(id).getBoundingClientRect();
     m.style.bottom = (w.bottom - b.top + 6) + 'px'; m.style.left = Math.max(8, Math.min(b.left - w.left, w.width - m.offsetWidth - 8)) + 'px'; m.style.maxHeight = Math.max(120, b.top - w.top - 16) + 'px';
   }
   for (const k in MENUS) B(k).onclick = () => { const open = MENUS[k].hidden; openHelp(false); openPop(false); openMenu(open ? k : null); };
-  q('.bar').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-b=scale],[data-b=range],[data-b=style]')) openMenu(null); });
+  q('.bar').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('[data-b=view],[data-b=scale],[data-b=range],[data-b=style]')) openMenu(null); });
   root.onkeydown = e => { const k = Object.keys(MENUS).find(q1 => !MENUS[q1].hidden); if (e.key === 'Escape' && k) { e.stopImmediatePropagation(); openMenu(null); B(k).focus(); } };
   /* The Traffic button opens a panel: tags on or off, all or watched only, and the watched flights. The button is lit while the panel is open. */
   const pop = q('.pop'), wl = q('.wl'), noteEl = q('.note'), addForm = q('form.add'), addInput = addForm.querySelector('input');
@@ -817,7 +860,7 @@ export function createScene(root, o) {
     };
   }
   controls.addEventListener('start', () => { controls.autoRotate = false; });
-  canvas.addEventListener('wheel', e => { if (mode !== 'house') return; e.preventDefault(); camera.fov = Math.min(75, Math.max(6, camera.fov * (e.deltaY > 0 ? 1.1 : 0.9))); camera.updateProjectionMatrix(); }, { passive: false });
+  canvas.addEventListener('wheel', e => { if (mode !== 'house' && mode !== 'pilot') return; e.preventDefault(); camera.fov = Math.min(75, Math.max(6, camera.fov * (e.deltaY > 0 ? 1.1 : 0.9))); camera.updateProjectionMatrix(); }, { passive: false });
 
   let downAt = null;
   canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; if (!pop.hidden) openPop(false); openMenu(null); });
@@ -827,8 +870,7 @@ export function createScene(root, o) {
     ['.tl .sub', 'Summary', 'Aircraft count, watched count, aircraft inside the first ring, ground height at home, vertical scale.'],
     ['.status', 'Status', 'Data source and time of the last position fix. Red means a problem; the text says what.'],
     ['.ticker', 'Ticker', 'Nearest aircraft: distance and direction from home, altitude, angle above the horizon. Tap one to select it.'],
-    ['[aria-label="View"]', 'View', '<b>Orbit</b> turns slowly around home until you touch it. <b>From home</b> looks around from above your house. <b>Top</b> is a map view.'],
-    ['[data-b="v-atc"]', 'ATC', 'Only in Top view. A flat radar-style plan view with airports and navaids. See "ATC view" below.'],
+    ['[aria-label="View"]', 'View', 'Shows the view in use. Opens a list: <b>Orbit</b> turns slowly around home until you touch it. <b>From home</b> looks around from above your house. <b>Top</b> is a map. <b>ATC</b> is a flat radar screen with airports; see "ATC view" below. <b>Pilot\'s view</b> puts you in the selected aircraft: tap a plane first.'],
     ['[aria-label="Vertical scale"]', 'Vertical scale', 'Shows the scale in use. Opens a list: <b>×1</b> is true scale. <b>Auto</b> stretches heights so low hills and high mountains look equally steep; its value changes with the land in view. The last one doubles it.'],
     ['[aria-label="Terrain style"]', 'Terrain style', 'Shows the style in use. Opens a list: <b>Contour</b> lines, a wireframe <b>Grid</b>, <b>Cartoon</b>, painted land and sea with toy aircraft, or <b>Realistic</b>, satellite pictures.'],
     ['.grp.area', 'Range', 'How far the land reaches from home. Opens a list with set sizes, and a box to type any range. Each device keeps its own choice.'],
@@ -901,7 +943,8 @@ export function createScene(root, o) {
     if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
     const rc = canvas.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
     let best = null, bd = 26; const vv = new THREE.Vector3(), w = rc.width, h = rc.height;
-    for (const a of traffic.values()) { if (!a.vis) continue; vv.copy(a.vis).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd) { bd = d; best = a.id; } }
+    for (const a of traffic.values()) { if (!a.vis || (mode === 'pilot' && a.id === selectedId)) continue; vv.copy(a.vis).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd) { bd = d; best = a.id; } }
+    if (mode === 'pilot') { if (best !== null) select(best); return; }   // a tap on the scenery keeps you in the cockpit
     let boat = null; if (isCart() && !atc) for (const q1 of shipHits) { vv.set(q1.x, q1.y, q1.z).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd && !maskedByTerrain(q1.x, q1.y + 30, q1.z)) { bd = d; boat = q1.s; } }
     if (boat) pickShip(boat); else select(best);
   });
@@ -930,6 +973,7 @@ export function createScene(root, o) {
   function frame() {
     const now = Date.now(), tnow = performance.now();
     if (source === 'demo') recycleDemo(now);
+    if (mode === 'pilot') flyPilot(now, tnow);
     let i = 0, vi = 0, inner = 0, selA = null, nHl = 0, hlN = 0, hlVi = 0, pv = 0;
     const pxW = 2 * Math.tan(camera.fov * Math.PI / 360) / H; if (!atc) camera.getWorldDirection(camDir);
     const doMask = tnow - lastMask > 250; if (doMask) lastMask = tnow;
@@ -957,6 +1001,7 @@ export function createScene(root, o) {
       if (a.hl) { if (nHl < MAXHL) haloPos.set([p.x, p.y, p.z], nHl * 3); nHl++; }
       if (focusOn && !a.hl && !sel) { a.vis = null; a.el.style.display = 'none'; continue; }   // watched-only view
       if (doTick && (!a.onGround || a.hl)) near.push([hd, a, s]);
+      if (sel && mode === 'pilot') { a.el.style.display = 'none'; continue; }   // you are in this one
       ptsPos.set([p.x, p.y, p.z], i * 3);
       const c = sel ? C_WHITE : a.hl ? C_HL : stale ? (isToon() ? T_DIM : C_DIM) : isCart() ? T_AMBER : isToon() ? T_PHOTO : C_AMBER; ptsCol.set([c.r, c.g, c.b], i * 3);
       const r = a.trk * Math.PI / 180, lead = a.gs * KT * 60;
@@ -1033,10 +1078,11 @@ export function createScene(root, o) {
 
     const dist = camera.position.distanceTo(controls.target);
     if (mode === 'house') { scene.fog.near = HALF * 0.5; scene.fog.far = HALF * 3; }
+    else if (mode === 'pilot') { scene.fog.near = HALF * 0.6; scene.fog.far = HALF * 2.6; }
     else { scene.fog.near = dist * 0.7; scene.fog.far = dist * 2.6 + HALF; }
-    if (isToon()) { checkSky(now); toon.lamp(home.visible && isCart()); }
-    if (isToon()) toon.update(prefersReduced ? 0 : tnow / 1000 % 3600, mode === 'house' ? HALF * 0.3 : dist, mode === 'house' ? HALF * 2.2 : dist * 3 + HALF, camera, prefersReduced);
-    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom${toonRun && darkSky && moonAt?.up > 0 && !(wx && /rain|pour|cloudy$|fog|snow|light|hail/.test(wx.condition.replace('partlycloudy', ''))) ? ` · moon ${C8[Math.round(moonAt.bearing / 45) % 8]}, ${fmt(moonAt.up)}° up` : ''}` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}${toonRun && wx ? weatherText() : ''}${tStyle === 'realistic' && satState !== 'done' ? satState === 'failed' ? ' · no satellite pictures' : ' · loading pictures' : ''}`; }
+    if (isToon()) { checkSky(now); toon.lamp(home.visible && isCart()); toon.setFlying(mode === 'pilot'); }
+    if (isToon()) toon.update(prefersReduced ? 0 : tnow / 1000 % 3600, mode === 'house' ? HALF * 0.3 : mode === 'pilot' ? HALF * 0.55 : dist, mode === 'house' ? HALF * 2.2 : mode === 'pilot' ? HALF * 1.45 : dist * 3 + HALF, camera, prefersReduced);
+    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom${toonRun && darkSky && moonAt?.up > 0 && !(wx && /rain|pour|cloudy$|fog|snow|light|hail/.test(wx.condition.replace('partlycloudy', ''))) ? ` · moon ${C8[Math.round(moonAt.bearing / 45) % 8]}, ${fmt(moonAt.up)}° up` : ''}` : mode === 'pilot' ? 'pilot\'s view · drag to look around' : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}${toonRun && wx ? weatherText() : ''}${tStyle === 'realistic' && satState !== 'done' ? satState === 'failed' ? ' · no satellite pictures' : ' · loading pictures' : ''}`; }
     if (tnow - lastCard > 1000) { lastCard = tnow; renderCard(false); }
     controls.update();
     if (atc) drawAtc(atcList, tnow); else renderer.render(scene, camera);
@@ -1145,7 +1191,7 @@ export function createScene(root, o) {
     live, startDemo, setShips, setWeather, setStatus, resize, frame,
     get source() { return source; },
     setWatch(list) { watch = Array.isArray(list) ? list : []; if (!pop.hidden) renderWatch(); else watchKey = null; },
-    getState() { return { view: mode, vmode: atc ? atcPrev : vmode, atc, exaggeration: EXAG, terrainStyle: tStyle, showTags, focus, selectId: selectedId, rotating: controls.autoRotate }; },
+    getState() { return { view: mode, vmode: atc ? atcPrev : mode === 'pilot' && pilotPrev ? pilotPrev : vmode, atc, exaggeration: EXAG, terrainStyle: tStyle, showTags, focus, selectId: selectedId, rotating: controls.autoRotate }; },
     start() { if (!raf) { resize(); raf = requestAnimationFrame(loop); } },
     stop() { if (raf) cancelAnimationFrame(raf); raf = 0; },
     dispose() { gone = true; for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.removeEventListener(ev, onFs); this.stop(); controls.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); scene.traverse(x => { x.geometry?.dispose?.(); x.material?.dispose?.(); x.material?.map?.dispose?.(); }); },

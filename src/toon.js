@@ -54,7 +54,7 @@ function lakeTex(data, m) { const t = new THREE.DataTexture(data, m, m, THREE.Re
 export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, minE, maxE, maxAircraft }) {
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   const U = { uTime: { value: 0 }, uSun: { value: SUN }, uHorizon: C(PAL.horizon), uShade: C(PAL.shade), uFog: { value: new THREE.Vector2(2e4, 8e4) },
-    uNight: { value: 0 }, uDusk: { value: 0 }, uMoon: { value: new THREE.Vector2(1, 0) }, uMoonAt: { value: new THREE.Vector3(0, 1, 0) }, uMoonSun: { value: new THREE.Vector3(1, 0, 0) }, uGrey: { value: 0 }, uWhite: { value: 0 }, uWave: { value: 0 }, uWaveDir: { value: new THREE.Vector2(1, 0) }, uHalf: { value: HALF }, uCell: { value: HALF / 24000 } };
+    uHaze: { value: 0.8 }, uNight: { value: 0 }, uDusk: { value: 0 }, uMoon: { value: new THREE.Vector2(1, 0) }, uMoonAt: { value: new THREE.Vector3(0, 1, 0) }, uMoonSun: { value: new THREE.Vector3(1, 0, 0) }, uGrey: { value: 0 }, uWhite: { value: 0 }, uWave: { value: 0 }, uWaveDir: { value: new THREE.Vector2(1, 0) }, uHalf: { value: HALF }, uCell: { value: HALF / 24000 } };
 
   const skyU = { ...U, uZenith: C(PAL.zenith), uBelow: C(PAL.below) };
   /* Sky: a gradient by view direction, with a soft sun. Below the horizon it turns to a calm teal, the backdrop in Orbit and Top. */
@@ -99,7 +99,7 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
   const land = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: landU, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false,
     vertexShader: LAND_VS,
-    fragmentShader: `uniform float uTime, uEx, uSnow, uCell, uHalf, uGrey, uWhite, uWave, uNight, uDusk, uLamp; uniform vec2 uWaveDir; uniform sampler2D uLake; uniform vec2 uRange, uFog, uFine; uniform vec3 uSun, uHorizon, uShade;
+    fragmentShader: `uniform float uHaze, uTime, uEx, uSnow, uCell, uHalf, uGrey, uWhite, uWave, uNight, uDusk, uLamp; uniform vec2 uWaveDir; uniform sampler2D uLake; uniform vec2 uRange, uFog, uFine; uniform vec3 uSun, uHorizon, uShade;
       uniform vec3 cSand, cG1, cG2, cG3, cG4, cAlp, cRock, cRock2, cSnow, cS1, cS2, cS3, cS4, cFoam;
       varying vec2 vG, vP; varying float vE, vC, vS, vZ; ${NOISE}
       void main(){
@@ -145,7 +145,7 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.88, 0.98, 1.08), uGrey * 0.38) * (1.0 - 0.16 * uGrey);
         float lamp = uNight * uLamp * exp(-dot(vP, vP) / (uCell * uCell * 1300000.0)); vec3 warm = c * vec3(1.0, 0.72, 0.36);
         c = mix(c, c * vec3(0.13, 0.215, 0.45) + vec3(0.002, 0.007, 0.024), uNight) * mix(vec3(1.0), vec3(1.30, 0.80, 0.66), uDusk * (1.0 - uNight)); c += warm * lamp * 0.75;
-        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * 0.8);
+        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * uHaze);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }` }));
@@ -155,7 +155,7 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
   const blank = new THREE.DataTexture(new Uint8Array([90, 100, 80, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true;
   const realU = { ...landU, uSat: { value: blank }, uSat2: { value: blank }, uSatOn: { value: 0 }, uSat2On: { value: 0 }, uIn: { value: 1 }, uTint: { value: new THREE.Vector4(1, 1, 1, 1) } };
   const cartoonMat = land.material, realMat = new THREE.ShaderMaterial({ uniforms: realU, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false, vertexShader: LAND_VS,
-    fragmentShader: `uniform float uTime, uEx, uCell, uHalf, uGrey, uWhite, uWave, uNight, uDusk, uSatOn, uSat2On, uIn; uniform vec2 uWaveDir, uFog, uRange; uniform vec3 uSun, uHorizon; uniform vec4 uTint; uniform sampler2D uSat, uSat2;
+    fragmentShader: `uniform float uHaze, uTime, uEx, uCell, uHalf, uGrey, uWhite, uWave, uNight, uDusk, uSatOn, uSat2On, uIn; uniform vec2 uWaveDir, uFog, uRange; uniform vec3 uSun, uHorizon; uniform vec4 uTint; uniform sampler2D uSat, uSat2;
       varying vec2 vG, vP; varying float vE, vC, vS, vZ; ${NOISE}
       void main(){
         vec2 q = vP / uCell; vec3 img = texture2D(uSat, (vP / uHalf + 1.0) * 0.5).rgb; float e = max(abs(vP.x), abs(vP.y)) / uIn;
@@ -183,7 +183,7 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
         }
         c = mix(c, dot(c, vec3(0.3, 0.6, 0.1)) * vec3(0.92, 0.99, 1.06), uGrey * 0.45) * (1.0 - 0.18 * uGrey);
         c = mix(c, c * vec3(0.13, 0.20, 0.40) + vec3(0.002, 0.005, 0.016), uNight) * mix(vec3(1.0), vec3(1.30, 0.84, 0.68), uDusk * (1.0 - uNight));
-        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * 0.78);
+        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * uHaze * 0.975);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }` });
@@ -195,14 +195,14 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
   const side = new THREE.Mesh(sideGeo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false,
     uniforms: { ...U, uDepth: { value: DEPTH }, c1: C('#6fb557'), c2: C('#b98556'), c3: C('#9a6a48'), c4: C('#7b5342'), cW: C('#3fb2d2'), cW2: C('#2a86bd'), cSand: C('#e6c787') },
     vertexShader: 'attribute float aTop, aSea; varying float vT, vW, vZ; varying vec3 vP, vN; void main(){ vT = aTop; vW = aSea; vP = position; vN = normal; vec4 m = viewMatrix * vec4(position, 1.0); vZ = -m.z; gl_Position = projectionMatrix * m; }',
-    fragmentShader: `uniform float uDepth, uNight, uDusk; uniform vec2 uFog; uniform vec3 uSun, uHorizon, uShade, c1, c2, c3, c4, cW, cW2, cSand; varying float vT, vW, vZ; varying vec3 vP, vN; ${NOISE}
+    fragmentShader: `uniform float uHaze, uDepth, uNight, uDusk; uniform vec2 uFog; uniform vec3 uSun, uHorizon, uShade, c1, c2, c3, c4, cW, cW2, cSand; varying float vT, vW, vZ; varying vec3 vP, vN; ${NOISE}
       void main(){ float along = (vP.x + vP.z) / uDepth, w = fbm(vec2(along * 1.6, vP.y / uDepth * 2.0)) - 0.5, d = (vT - vP.y) / uDepth, y = -vP.y / uDepth + w * 0.16;
         vec3 soil = mix(c1, c2, stepAA(0.055, d + w * 0.04)); soil = mix(soil, c3, stepAA(0.34, y)); soil = mix(soil, c4, stepAA(0.70, y));
         vec3 sea = mix(cW, cW2, stepAA(0.22, y)); sea = mix(sea, cSand, stepAA(0.58, y)); sea = mix(sea, c3, stepAA(0.74, y));
         vec3 c = mix(soil, sea, stepAA(0.5, vW)); float l = dot(vN, uSun);
         c = mix(c, c * mix(vec3(1.0), uShade * 2.4, 0.5) * 0.72, 1.0 - smoothstep(0.0, 0.05, l));
         c = mix(c, c * vec3(0.13, 0.215, 0.45) + vec3(0.002, 0.007, 0.024), uNight) * mix(vec3(1.0), vec3(1.30, 0.80, 0.66), uDusk * (1.0 - uNight));
-        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * 0.8);
+        c = mix(c, uHorizon, smoothstep(uFog.x, uFog.y, vZ) * uHaze);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }` }));
@@ -243,7 +243,10 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
   function paintSky(g) {
     const n = U.uNight.value, d = U.uDusk.value * (1 - 0.75 * g);
     [[skyU.uZenith, 'zenith'], [U.uHorizon, 'horizon'], [skyU.uBelow, 'below']].forEach(([u, k], i) => u.value.lerpColors(fair[k], dull[k], g).lerp(PAINT.night[i], n).lerp(mixC.copy(PAINT.murk[i]), n * g).lerp(PAINT.dusk[i], d * (1 - 0.55 * n) * 0.85));
+    if (flying) skyU.uBelow.value.copy(U.uHorizon.value);   // from a cockpit, haze runs on below the horizon
   }
+  let flying = false;
+  function setFlying(on) { if (on === flying) return; flying = on; U.uHaze.value = on ? 1 : 0.8; paintSky(U.uGrey.value); }
   function setSky(night, dusk, m) { U.uNight.value = night; U.uDusk.value = dusk; U.uMoon.value.set(m.lit, Math.max(0, Math.min(1, (m.up + 1.5) / 2))); U.uMoonAt.value.copy(m.at); U.uMoonSun.value.copy(m.toSun); paintSky(U.uGrey.value); }
   /* The sea point farthest from any coast, for the wave forecast. Null when there is no open water in view. */
   function openWater() { let b = -1; for (let k = 0; k < coast.length; k++) if (sea[k] && (b < 0 || coast[k] > coast[b])) b = k; return b < 0 || coast[b] < 2000 ? null : { x: -HALF + (b % N) * STEP, z: -HALF + Math.floor(b / N) * STEP }; }
@@ -266,7 +269,7 @@ export function createToon({ scene, posAttr, index, dem, N, HALF, STEP, lat, min
     group, setHeights, setWater, fleet,
     /* Metres to the nearest coast: positive over the sea. */
     room(x, z) { const i = Math.round((x + HALF) / STEP), j = Math.round((z + HALF) / STEP); return i < 0 || j < 0 || i >= N || j >= N ? -1 : coast[j * N + i]; },
-    setWeather, openWater, setSky, setReal, setPicture, lamp(on) { landU.uLamp.value = on ? 1 : 0; },
+    setWeather, openWater, setSky, setFlying, setReal, setPicture, lamp(on) { landU.uLamp.value = on ? 1 : 0; },
     update(t, near, far, camera, still) {
       U.uTime.value = t; let f = 0;
       if (hasWeather) { const n = weather.update(t, landU.uEx.value, still, camera); f = n.fog; U.uGrey.value = n.grey; U.uWhite.value = n.snow; U.uWave.value = n.wave; paintSky(n.grey); weather.face(camera.position); }

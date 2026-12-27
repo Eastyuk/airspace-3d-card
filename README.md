@@ -40,8 +40,9 @@ The card reads your home location from Home Assistant, downloads open elevation 
 - Each aircraft has a drop line to the ground, a one-minute leader, and an ATC-style tag (callsign, altitude in hundreds of feet, climb arrow, ground speed).
 - Ticker with the nearest aircraft: distance, direction, altitude and elevation angle from home. Tap one to select it.
 - Selected aircraft: azimuth and elevation from home, slant range, height above home, terrain height below, track at altitude.
-- Three views: Orbit, From home (look around from above your house), Top.
-- ATC view: a flat, radar-style plan view in Top mode, with data blocks, airports, runways and navaids. See [ATC view](#atc-view).
+- Views, from one button: Orbit, From home (look around from above your house), Top, ATC and Pilot's view.
+- **Pilot's view:** tap an aircraft, then **Pilot's view**, and fly along in it. Drag to look around, scroll to zoom, and tap another aircraft to hop across. Works in every style, with heights true to scale.
+- ATC view: a flat, radar-style plan view with data blocks, airports, runways and navaids. See [ATC view](#atc-view).
 - Automatic vertical scale. Low hills and high mountains look equally steep, so a site with 300 m of relief shows as much shape as the Alps.
 - A **?** button opens a key that points at every control and explains it, with a legend for the ATC view. Numbers follow the number format in your Home Assistant profile.
 - Range rings in miles, kilometres or nautical miles.
@@ -152,7 +153,7 @@ places:
 
 ## ATC view
 
-Press **Top**, then **ATC**. The card changes to a flat plan view, like a radar scope or a sectional chart. Press **ATC** again, or any other view, to go back. Your vertical scale comes back when you leave.
+Press the view button, then **ATC**. The card changes to a flat plan view, like a radar scope or a sectional chart. Press **ATC** again, or any other view, to go back. Your vertical scale comes back when you leave.
 
 ![ATC view](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/atc.jpg)
 

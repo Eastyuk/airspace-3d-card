@@ -4,7 +4,7 @@ import { CONDITIONS, toMs } from './weather.js';
 const DEFAULT_AIRPORTS_URL = 'https://cdn.jsdelivr.net/gh/Eastyuk/airspace-3d-card@data/airports/{tile}.json';
 import { loadDEM, flatDEM, DEFAULT_TERRAIN_URL } from './terrain.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const UNIT = { mi: 1609.344, km: 1000, nm: 1852 };
 const AREA_KEY = 'airspace-3d-card.area';
 const NORM = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');

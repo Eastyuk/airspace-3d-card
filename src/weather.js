@@ -78,7 +78,7 @@ export function createWeather({ group, U, HALF, cell, topY }) {
       const u = ((rnd(i + 3.1) + t * speed / span * (0.8 + rnd(i + 9) * 0.4)) % 1) - 0.5, v = (((i * 0.618034) % 1) - 0.5) * 0.94, x = (wind.x * u - wind.z * v) * span * 1.02, z = (wind.z * u + wind.x * v) * span * 1.02;
       const edge = Math.min(HALF - Math.abs(x), HALF - Math.abs(z)) / HALF, s1 = Math.max(0, Math.min(1, edge * 7)), s2 = Math.max(0, Math.min(1, (Math.hypot(x, z) / HALF - 0.16) * 6)), on = Math.max(0, Math.min(1, now.n - i));
       /* Near the camera a cloud would hide the scene, so it melts away; from straight above, clouds are smaller. */
-      const y = base + rnd(i + 5) * 1500 * cell, d = Math.hypot(cam.x - x, cam.y - y, cam.z - z), above = Math.max(0, (cam.y - y) / d), near = cam.y < y ? Math.max(0, Math.min(1, (d / cell - 2500) / 2500)) : Math.max(0, Math.min(1, (d / cell - 15000) / 12000));
+      const y = base + rnd(i + 5) * 1500 * cell, d = Math.hypot(cam.x - x, cam.y - y, cam.z - z), above = Math.max(0, (cam.y - y) / d), near = cam.y < y || camera.userData.flying ? Math.max(0, Math.min(1, (d / cell - 2500) / 2500)) : Math.max(0, Math.min(1, (d / cell - 15000) / 12000));
       cl[i].set(x, y, z, s1 * s2 * on * near * (1 - 0.45 * above * above) * (1500 + rnd(i + 7) * 1100) * cell);
     }
     clouds.visible = now.n > 0.02; drops.visible = now.rain + now.snow > 0.02;
