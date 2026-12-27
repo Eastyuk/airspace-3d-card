@@ -159,7 +159,7 @@ button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outli
 .card h2{margin:0;font-family:var(--a3d-font-data);font-size:18px;color:var(--a3d-white);letter-spacing:.04em}
 .card .type{color:var(--a3d-muted);font-size:11px;margin-top:2px}
 .card button.x{background:none;border:1px solid var(--a3d-line);color:var(--a3d-text);font:inherit;font-size:11px;padding:2px 8px;cursor:pointer}
-.card img{width:100%;margin-top:8px;border:1px solid var(--a3d-line);display:block}
+.card img{width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--a3d-line);display:block}
 .card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0 0;font-variant-numeric:tabular-nums}
 .card dt{color:var(--a3d-muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase;align-self:center}
 .card dd{margin:0;font-family:var(--a3d-font-data);text-align:right;min-width:0;overflow-wrap:anywhere}
