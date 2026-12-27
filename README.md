@@ -97,6 +97,10 @@ The card works best as the only card in a **Panel** view.
 | `view` | `orbit` | Start view: `orbit`, `top` or `house`. |
 | `terrain_style` | `contour` | `contour`, `grid` or `cartoon`. Cartoon paints the land and sea from the height data and shows small 3D aircraft. |
 | `water_map` | `true` | Cartoon only. Reads water shapes from OpenFreeMap (OpenStreetMap data), about 1 to 2 MB the first time, then kept on the device. They show lakes, and stop land below sea level being painted as sea. The requests show that service your region, not your address. `false` uses heights only. |
+| `weather` | `auto` | Cartoon only. `auto` follows your weather entity, `false` turns weather off, and a condition such as `rainy`, `snowy` or `lightning-rainy` stays fixed. See [Weather](#weather). |
+| `weather_entity` | first found | The weather entity to follow. |
+| `waves` | `auto` | Cartoon only. `auto` looks up the wave height when open sea is in view, a number sets it in metres, and `false` works it out from the wind. |
+| `time_of_day` | `auto` | Cartoon only. `auto` follows the sun at home: day, dusk and night, with the moon where it really is and in its real phase. `day`, `dusk` or `night` stays fixed. |
 | `ships_entity` | none | Cartoon only. A sensor with a list of ships, drawn as toy boats. See [Ships](#ships). |
 | `aircraft_icons` | `true` | Draw each aircraft as a plane shape turned to its track (wide-body, jet, propeller or helicopter, from the aircraft type code). `false` gives the plain dot in 3D and the triangle in the ATC view. |
 | `exaggeration` | auto | Vertical scale of the Auto button, 1 to 20. Auto makes relief × scale about 6 % of the area width, rounded to 0.5, from ×1 to ×10. Example: ×1.5 in the Alps, ×6 in low hills, ×10 on flat land. The bar shows three buttons: ×1, the auto value (for example ×6) and twice the auto value. Aircraft get the stretch only up to a band a little above the highest land; above it they rise at true scale, so airliners at cruise stay in view. The data card always shows true altitudes. |
@@ -164,6 +168,16 @@ Small airports, frequencies and navaid frequencies show as you zoom in, so the m
 **Airport data.** From [OurAirports](https://ourairports.com/data/) (public domain): 49,000 airports and seaplane bases (no heliports or closed airports) and 11,000 navaids, worldwide. The data is packed into 1° tiles on this repository's [`data` branch](https://github.com/Eastyuk/airspace-3d-card/tree/data). The card downloads the 2 to 4 tiles around your home through jsDelivr the first time you open the ATC view. To turn it off, set `airports: false`.
 
 **Not for navigation.** The data is a snapshot and can be out of date. Airspace boundaries (Class B, C, D) are not shown. Data blocks can overlap in busy airspace.
+
+## Weather
+
+The cartoon style shows the weather from any Home Assistant weather entity: clouds, rain, snow, fog, thunderstorms and grey skies. Clouds drift with the wind. Rain and snow fall only under the clouds, and clouds keep away from home, so the aircraft stay easy to see. It needs no setup. With no weather entity, the sky is clear.
+
+When open sea is in view, the swell follows the real wave height from [Open-Meteo](https://open-meteo.com/), which needs no key and is free for non-commercial use. The card asks once an hour, for a point at sea rounded to 0.1 degrees, so the service sees your region and not your address. If there is no answer, the card works out the waves from the wind. `waves: false` never asks.
+
+- The scene is a drawing of the current condition, not a rain radar: a cloud on the map is not a real cloud.
+- Wave heights near the coast are approximate. Not for navigation.
+- If your device asks for reduced motion, the weather stands still and there is no lightning.
 
 ## Ships
 

@@ -1,5 +1,6 @@
 import { createScene, setNumberFormat, HTML, CSS } from './scene.js';
 import { readShips } from './ships.js';
+import { CONDITIONS, toMs } from './weather.js';
 const DEFAULT_AIRPORTS_URL = 'https://cdn.jsdelivr.net/gh/Eastyuk/airspace-3d-card@data/airports/{tile}.json';
 import { loadDEM, flatDEM, DEFAULT_TERRAIN_URL } from './terrain.js';
 
@@ -36,6 +37,9 @@ class Airspace3DCard extends HTMLElement {
       aircraft_icons: c.aircraft_icons !== false,
       water_map: c.water_map !== false,
       ships_entity: entOpt(c.ships_entity),
+      weather: c.weather === false ? false : CONDITIONS.includes(c.weather) ? c.weather : 'auto', weather_entity: entOpt(c.weather_entity),
+      time_of_day: ['day', 'dusk', 'night'].includes(c.time_of_day) ? c.time_of_day : 'auto',
+      waves: c.waves === false ? false : c.waves !== undefined && c.waves !== null && c.waves !== true && +c.waves >= 0 ? +c.waves : 'auto',
       view: ['orbit', 'top', 'house'].includes(c.view) ? c.view : 'orbit',
       auto_rotate: c.auto_rotate !== false,
       eye_height_ft: +c.eye_height_ft || 400,
@@ -165,7 +169,7 @@ class Airspace3DCard extends HTMLElement {
       this._sc = createScene(this._wrap, {
         ...t, lat0, lon0, title: c.title, rings, places: c.places, homeLabel: c.home_label, exaggeration: c.exaggeration, vmode: keep.vmode,
         terrainStyle: keep.terrainStyle || c.terrain_style, view: keep.view || c.view, autoRotate: c.auto_rotate, rotate: keep.rotating, eyeHeightM: c.eye_height_ft * 0.3048,
-        showTags: keep.showTags, planes: c.aircraft_icons, waterMap: c.water_map, focus: keep.focus, atc: keep.atc, airportsUrl: c.airports ? c.airports_url : null, selectId: keep.selectId, viewHalf: (area === 'far' ? sizes.far * 0.6 : c.radius_km) * 1000,   // the far size opens zoomed out, so its edges are in view
+        showTags: keep.showTags, planes: c.aircraft_icons, waterMap: c.water_map, waves: c.waves, timeOfDay: c.time_of_day, focus: keep.focus, atc: keep.atc, airportsUrl: c.airports ? c.airports_url : null, selectId: keep.selectId, viewHalf: (area === 'far' ? sizes.far * 0.6 : c.radius_km) * 1000,   // the far size opens zoomed out, so its edges are in view
         area: this._hasArea() ? { ...Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, v * 1000])), current: area, onChange: v => this._setArea(v) } : null,
         contourIntervalFt: c.contour_interval_ft, contourIndexEvery: c.contour_index_every, distUnit: c.ring_unit, ticker: c.ticker, highlightColor: c.highlight_color,
         watch: { canAdd: !c.demo && !!this._ents().add, onAdd: v => { const E = this._ents(); if (E.add) this._setText(E.add, v); }, onRemove: v => { const E = this._ents(); if (E.del && v) this._setText(E.del, v); } },
@@ -174,11 +178,20 @@ class Airspace3DCard extends HTMLElement {
     } catch (e) {
       this._status('error', 'WebGL failed: ' + (e.message || e)); this._failed = hk; this._building = false; return;
     }
-    this._building = false; this._stamp = ''; this._shipStamp = '';
+    this._building = false; this._stamp = ''; this._shipStamp = ''; this._wxKey = undefined;
     this._note = note;
     const cr = this.shadowRoot.querySelector('.credit:not(.ap)'); if (cr) cr.hidden = !!t.flat || c.terrain_url !== DEFAULT_TERRAIN_URL;
     this._feed();
     this._run();
+  }
+
+  /* Weather for the cartoon style: weather_entity, or the first weather entity; `weather: rainy` and the like fix the condition. */
+  _weather(sc) {
+    const c = this._cfg, S = this._hass?.states || {}; if (c.weather === false) return;
+    const id = c.weather_entity || (c.weather_entity === false ? null : Object.keys(S).find(k => k.startsWith('weather.') && CONDITIONS.includes(S[k].state))), st = id ? S[id] : null, a = st?.attributes || {};
+    const cond = c.weather !== 'auto' ? c.weather : CONDITIONS.includes(st?.state) ? st.state : null, from = +a.wind_bearing;
+    const w = cond && { condition: cond, wind: toMs(a.wind_speed, a.wind_speed_unit), windFrom: a.wind_bearing !== undefined && a.wind_bearing !== null && isFinite(from) ? from : undefined, wave: typeof c.waves === 'number' ? c.waves : undefined };
+    const key = JSON.stringify(w); if (key === this._wxKey) return; this._wxKey = key; sc.setWeather(w);
   }
 
   _rebuild() { this._teardown(); if (this._hass && this.shadowRoot) this._build(); }
@@ -187,6 +200,7 @@ class Airspace3DCard extends HTMLElement {
     const sc = this._sc; if (!sc) return;
     const c = this._cfg, ss = c.ships_entity ? this._hass?.states?.[c.ships_entity] : null;
     if (ss && ss.last_updated !== this._shipStamp) { this._shipStamp = ss.last_updated; sc.setShips(readShips(ss.attributes, Date.parse(ss.last_updated) || Date.now())); }
+    this._weather(sc);
     if (c.demo) { if (sc.source !== 'demo') sc.startDemo(this._note || 'Demo traffic'); return; }
     const st = this._hass?.states?.[c.entity];
     const flights = st?.attributes?.flights;

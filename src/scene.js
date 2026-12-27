@@ -7,6 +7,8 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { createToon } from './toon.js';
 import { loadWater } from './water.js';
+import { loadWaves, conditionText } from './weather.js';
+import { skyAt, moonNow } from './night.js';
 import { shipNow, demoShips, demoNow } from './ships.js';
 
 const FT = 0.3048, KT = 0.514444, M_LAT = 111320;
@@ -83,6 +85,7 @@ export const HTML = `
   <a class="credit" href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain: Mapzen Terrain Tiles</a>
   <a class="credit ap" hidden href="https://ourairports.com/data/" target="_blank" rel="noopener">Airports: OurAirports · not for navigation</a>
   <a class="credit osm" hidden href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Water: OpenFreeMap © OpenMapTiles · Data from OpenStreetMap</a>
+  <a class="credit sea" hidden href="https://open-meteo.com/" target="_blank" rel="noopener">Waves: Open-Meteo.com</a>
 </nav></div>`;
 
 export const CSS = `
@@ -159,7 +162,7 @@ export const CSS = `
 .bar .cap{color:var(--a3d-muted);font-size:10px;letter-spacing:.14em;margin-right:2px}
 .bar .credit{margin-left:auto;pointer-events:auto;font-size:9px;letter-spacing:.06em;color:var(--a3d-muted);opacity:.7;text-decoration:none;text-shadow:0 0 3px #000}
 .bar .credit[hidden]{display:none}
-.bar .credit.ap,.bar .credit.osm{margin-left:10px}
+.bar .credit.ap,.bar .credit.osm,.bar .credit.sea{margin-left:10px}
 .bar button{font-family:var(--a3d-font-ui);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--a3d-text);background:rgba(7,16,18,.72);border:1px solid var(--a3d-line);padding:6px 10px;cursor:pointer}
 .bar button[aria-pressed=true]{color:var(--a3d-bg);background:var(--a3d-grid);border-color:var(--a3d-grid)}
 button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outline-offset:2px}
@@ -199,6 +202,7 @@ button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outli
 .wrap.toon:not(.atcon) .place.ship{font-size:9px;letter-spacing:.04em;opacity:.9}
 .wrap.toon:not(.atcon) .place.ship.masked{opacity:0}
 .wrap.toon:not(.atcon) .place.ring{color:#1d2f4d;opacity:.75}
+.wrap.toon.dark:not(.atcon) .place,.wrap.toon.dark:not(.atcon) .bar .credit{color:#e6eeff;text-shadow:0 0 3px #0a1230,0 0 3px #0a1230,0 0 5px #0a1230}
 .wrap.toon:not(.atcon) .tl{background:rgba(20,34,58,.72);border-radius:10px;padding:8px 12px;margin:-4px 0 0 -6px}
 .wrap.toon:not(.atcon) .tl .sub{color:#c9d8ea}
 .wrap.toon:not(.atcon) .bar .credit{color:#1d2f4d;opacity:.85;text-shadow:0 0 3px #fff}
@@ -338,11 +342,29 @@ export function createScene(root, o) {
   const dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: '#6ff5e4', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, fog: true })); scene.add(dots);
   let tStyle = 'contour';
   /* Lakes, and which low ground is water, come from OpenStreetMap. Without it (offline, or water_map: false) there are no lakes and all ground at or below zero is sea. */
-  let gone = false, waterMap = false; const osmCredit = () => { q('.credit.osm').hidden = !(waterMap && isToon()); };
+  let gone = false, waterMap = false; const osmCredit = () => { q('.credit.sea').hidden = !(waves && wx && isToon()); q('.credit.osm').hidden = !(waterMap && isToon()); };
   async function mapWater() {
     if (o.flat || o.waterMap === false) return;
-    try { const m = await loadWater({ lat0: LAT0, lon0: LON0, n: N, half: HALF, step: STEP }); if (gone) return; toon.setWater(m); demoFleet = null; waterMap = true; osmCredit(); }
+    try { const m = await loadWater({ lat0: LAT0, lon0: LON0, n: N, half: HALF, step: STEP }); if (gone) return; toon.setWater(m); demoFleet = null; checkWaves(); waterMap = true; osmCredit(); }
     catch (e) { console.warn('airspace-3d-card: no water map, using heights only.', e); }
+  }
+  /* Day, dusk and night follow the sun at home. Checked twice a minute. */
+  let skyCheck = 0, darkSky = false, moonAt = null;
+  function checkSky(now) {
+    if (Math.abs(now - skyCheck) < 30000) return; skyCheck = now;
+    const k = o.timeOfDay === 'day' ? { night: 0, dusk: 0 } : o.timeOfDay === 'night' ? { night: 1, dusk: 0 } : o.timeOfDay === 'dusk' ? { night: 0.35, dusk: 1 } : skyAt(now, LAT0, LON0);
+    moonAt = moonNow(now, LAT0, LON0); toon.setSky(k.night, k.dusk, moonAt); darkSky = k.night > 0.55; root.classList.toggle('dark', darkSky);
+  }
+  /* Weather: cartoon style only. Wave height is asked for once an hour, and only where there is open sea in view. */
+  let wx = null, waves = null, wavesAt = 0;
+  function applyWeather() { if (toon) { toon.setWeather(wx && { ...wx, wave: wx.wave ?? waves?.m, waveFrom: waves?.from }); lastSub = 0; } if (wx) checkWaves(); }
+  function weatherText() { const c = conditionText(wx.condition), h = waves && wx.wave === undefined ? waves.m : wx.wave; return (c ? ' · ' + c : '') + (h !== undefined && toon.openWater() ? ` · waves ${o.distUnit === 'km' ? fmt(h, 1) + ' m' : fmt(h / FT) + ' ft'}` : ''); }
+  function setWeather(w) { wx = w; applyWeather(); }
+  async function checkWaves() {
+    if (!wx || !toon || !isToon() || o.waves === false || wx.wave !== undefined || Date.now() - wavesAt < 3600e3) return;
+    const p = toon.openWater(); if (!p) return; wavesAt = Date.now();
+    try { const w = await loadWaves(LAT0 - p.z / M_LAT, LON0 + p.x / M_LON); if (gone) return; waves = w; q('.credit.sea').hidden = !isToon(); applyWeather(); }
+    catch (e) { console.warn('airspace-3d-card: no wave height, using the wind.', e); }
   }
   /* Ships: drawn in the cartoon style only. Demo boats sail with the demo aircraft. */
   let ships = [], demoFleet = null, shipCount = 0, selShip = null, shipHits = []; const shipEls = [], T_SHIP = { cargo: new THREE.Color('#c8452f'), ferry: new THREE.Color('#2b6cc4'), boat: new THREE.Color('#1f9c8a'), sail: new THREE.Color('#3a5a9c') }, C_FOAM = new THREE.Color('#ffffff'), shipAt = new THREE.Vector3();
@@ -405,7 +427,7 @@ export function createScene(root, o) {
   const isToon = () => tStyle === 'cartoon';
   function setTerrainStyle(t) {
     tStyle = t; const on = isToon();
-    if (on && !toon) { toon = createToon({ scene, posAttr, index: solidGeo.index, dem, N, HALF, STEP, lat: LAT0, minE: MIN_E, maxE: MAX_E, maxAircraft: MAXA }); toon.setHeights(EXAG); mapWater(); }
+    if (on && !toon) { toon = createToon({ scene, posAttr, index: solidGeo.index, dem, N, HALF, STEP, lat: LAT0, minE: MIN_E, maxE: MAX_E, maxAircraft: MAXA }); toon.setHeights(EXAG); mapWater(); applyWeather(); }
     if (toon) toon.group.visible = on;
     if (!on) { shipCount = 0; shipEls.forEach(e => { e.style.display = 'none'; }); }
     solid.visible = seaGrid.visible = !on; landGrid.visible = t === 'grid'; contours.visible = dots.visible = glowWide.visible = glowMid.visible = t === 'contour';
@@ -505,7 +527,7 @@ export function createScene(root, o) {
   let selTrackKey = '', selTrackAt = 0;
   const C_AMBER = new THREE.Color('#ffb547'), C_WHITE = new THREE.Color('#eafff9'), C_DIM = new THREE.Color('#7a6a4f'), C_DROP = new THREE.Color('#5a4a2a');
   /* On the bright cartoon scene the lines need darker, stronger colours. */
-  const T_AMBER = new THREE.Color('#ff8a1f'), T_DROP = new THREE.Color('#33466b'), T_DIM = new THREE.Color('#9aa3ad'), T_ROOF = new THREE.Color('#e2503f'), homeAt = new THREE.Vector3();
+  const T_AMBER = new THREE.Color('#ff8a1f'), T_DROP = new THREE.Color('#33466b'), T_DIM = new THREE.Color('#9aa3ad'), T_DROP_N = new THREE.Color('#8ea6de'), T_ROOF = new THREE.Color('#e2503f'), homeAt = new THREE.Vector3();
 
   function upsert(f, t0, demo = false) {
     const lat = +f.latitude, lon = +f.longitude; if (!isFinite(lat) || !isFinite(lon)) return null;
@@ -907,7 +929,7 @@ export function createScene(root, o) {
           for (let t = 0; t < tris.length; t += 2, pv += 3) { const lx = tris[t] * k, ly = tris[t + 1] * k; plPos[pv] = p.x + lx * nx + ly * wx; plPos[pv + 1] = p.y + lx * ny + ly * wy; plPos[pv + 2] = p.z + lx * nz + ly * wz; plCol[pv] = c.r; plCol[pv + 1] = c.g; plCol[pv + 2] = c.b; }
         }
       }
-      const segs = [[p.x, p.y, p.z, p.x, gy, p.z, a.hl ? C_HL_DROP : isToon() ? T_DROP : C_DROP], [p.x, p.y, p.z, p.x + Math.sin(r) * lead, p.y + (a.onGround ? 0 : airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)), p.z - Math.cos(r) * lead, sel ? C_WHITE : a.hl ? C_HL : isToon() ? T_AMBER : C_AMBER]];
+      const segs = [[p.x, p.y, p.z, p.x, gy, p.z, a.hl ? C_HL_DROP : isToon() ? (darkSky ? T_DROP_N : T_DROP) : C_DROP], [p.x, p.y, p.z, p.x + Math.sin(r) * lead, p.y + (a.onGround ? 0 : airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)), p.z - Math.cos(r) * lead, sel ? C_WHITE : a.hl ? C_HL : isToon() ? T_AMBER : C_AMBER]];
       for (const [x1, y1, z1, x2, y2, z2, cc] of segs) { vecPos.set([x1, y1, z1, x2, y2, z2], vi * 3); vecCol.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], vi * 3); vi += 2; }
       if (doHist && a.demo) { a.hist.push({ x: s.x, z: s.z, altFt: s.altFt, g: a.onGround }); if (a.hist.length > 360) a.hist.shift(); }
       if (sel) selA = { a, s, p, r, lead };
@@ -965,8 +987,9 @@ export function createScene(root, o) {
     const dist = camera.position.distanceTo(controls.target);
     if (mode === 'house') { scene.fog.near = HALF * 0.5; scene.fog.far = HALF * 3; }
     else { scene.fog.near = dist * 0.7; scene.fog.far = dist * 2.6 + HALF; }
-    if (isToon()) toon.update(prefersReduced ? 0 : tnow / 1000 % 3600, mode === 'house' ? HALF * 0.3 : dist, mode === 'house' ? HALF * 2.2 : dist * 3 + HALF);
-    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}`; }
+    if (isToon()) { checkSky(now); toon.lamp(home.visible); }
+    if (isToon()) toon.update(prefersReduced ? 0 : tnow / 1000 % 3600, mode === 'house' ? HALF * 0.3 : dist, mode === 'house' ? HALF * 2.2 : dist * 3 + HALF, camera, prefersReduced);
+    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom${toonRun && darkSky && moonAt?.up > 0 && !(wx && /rain|pour|cloudy$|fog|snow|light|hail/.test(wx.condition.replace('partlycloudy', ''))) ? ` · moon ${C8[Math.round(moonAt.bearing / 45) % 8]}, ${fmt(moonAt.up)}° up` : ''}` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}${toonRun && wx ? weatherText() : ''}`; }
     if (tnow - lastCard > 1000) { lastCard = tnow; renderCard(false); }
     controls.update();
     if (atc) drawAtc(atcList, tnow); else renderer.render(scene, camera);
@@ -1073,7 +1096,7 @@ export function createScene(root, o) {
   press(['x1', 'xa', 'x2a'], vmode); setMode(o.view, o.rotate); if (o.atc && o.view === 'top') setAtc(true);
 
   return {
-    live, startDemo, setShips, setStatus, resize, frame,
+    live, startDemo, setShips, setWeather, setStatus, resize, frame,
     get source() { return source; },
     setWatch(list) { watch = Array.isArray(list) ? list : []; if (!pop.hidden) renderWatch(); else watchKey = null; },
     getState() { return { view: mode, vmode: atc ? atcPrev : vmode, atc, exaggeration: EXAG, terrainStyle: tStyle, showTags, focus, selectId: selectedId, rotating: controls.autoRotate }; },
