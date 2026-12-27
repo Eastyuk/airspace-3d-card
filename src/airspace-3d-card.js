@@ -1,4 +1,5 @@
 import { createScene, setNumberFormat, HTML, CSS } from './scene.js';
+import { readShips } from './ships.js';
 const DEFAULT_AIRPORTS_URL = 'https://cdn.jsdelivr.net/gh/Eastyuk/airspace-3d-card@data/airports/{tile}.json';
 import { loadDEM, flatDEM, DEFAULT_TERRAIN_URL } from './terrain.js';
 
@@ -31,8 +32,10 @@ class Airspace3DCard extends HTMLElement {
       places: Array.isArray(c.places) ? c.places.filter(p => p && p.name && isFinite(+p.lat) && isFinite(+p.lon)) : [],
       home_label: c.home_label ?? 'Home',
       exaggeration: +c.exaggeration >= 1 && +c.exaggeration <= 20 ? +c.exaggeration : 0,
-      terrain_style: c.terrain_style === 'grid' ? 'grid' : 'contour',
+      terrain_style: ['grid', 'cartoon'].includes(c.terrain_style) ? c.terrain_style : 'contour',
       aircraft_icons: c.aircraft_icons !== false,
+      water_map: c.water_map !== false,
+      ships_entity: entOpt(c.ships_entity),
       view: ['orbit', 'top', 'house'].includes(c.view) ? c.view : 'orbit',
       auto_rotate: c.auto_rotate !== false,
       eye_height_ft: +c.eye_height_ft || 400,
@@ -162,7 +165,7 @@ class Airspace3DCard extends HTMLElement {
       this._sc = createScene(this._wrap, {
         ...t, lat0, lon0, title: c.title, rings, places: c.places, homeLabel: c.home_label, exaggeration: c.exaggeration, vmode: keep.vmode,
         terrainStyle: keep.terrainStyle || c.terrain_style, view: keep.view || c.view, autoRotate: c.auto_rotate, rotate: keep.rotating, eyeHeightM: c.eye_height_ft * 0.3048,
-        showTags: keep.showTags, planes: c.aircraft_icons, focus: keep.focus, atc: keep.atc, airportsUrl: c.airports ? c.airports_url : null, selectId: keep.selectId, viewHalf: (area === 'far' ? sizes.far * 0.6 : c.radius_km) * 1000,   // the far size opens zoomed out, so its edges are in view
+        showTags: keep.showTags, planes: c.aircraft_icons, waterMap: c.water_map, focus: keep.focus, atc: keep.atc, airportsUrl: c.airports ? c.airports_url : null, selectId: keep.selectId, viewHalf: (area === 'far' ? sizes.far * 0.6 : c.radius_km) * 1000,   // the far size opens zoomed out, so its edges are in view
         area: this._hasArea() ? { ...Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, v * 1000])), current: area, onChange: v => this._setArea(v) } : null,
         contourIntervalFt: c.contour_interval_ft, contourIndexEvery: c.contour_index_every, distUnit: c.ring_unit, ticker: c.ticker, highlightColor: c.highlight_color,
         watch: { canAdd: !c.demo && !!this._ents().add, onAdd: v => { const E = this._ents(); if (E.add) this._setText(E.add, v); }, onRemove: v => { const E = this._ents(); if (E.del && v) this._setText(E.del, v); } },
@@ -171,7 +174,7 @@ class Airspace3DCard extends HTMLElement {
     } catch (e) {
       this._status('error', 'WebGL failed: ' + (e.message || e)); this._failed = hk; this._building = false; return;
     }
-    this._building = false; this._stamp = '';
+    this._building = false; this._stamp = ''; this._shipStamp = '';
     this._note = note;
     const cr = this.shadowRoot.querySelector('.credit:not(.ap)'); if (cr) cr.hidden = !!t.flat || c.terrain_url !== DEFAULT_TERRAIN_URL;
     this._feed();
@@ -182,7 +185,8 @@ class Airspace3DCard extends HTMLElement {
 
   _feed() {
     const sc = this._sc; if (!sc) return;
-    const c = this._cfg;
+    const c = this._cfg, ss = c.ships_entity ? this._hass?.states?.[c.ships_entity] : null;
+    if (ss && ss.last_updated !== this._shipStamp) { this._shipStamp = ss.last_updated; sc.setShips(readShips(ss.attributes, Date.parse(ss.last_updated) || Date.now())); }
     if (c.demo) { if (sc.source !== 'demo') sc.startDemo(this._note || 'Demo traffic'); return; }
     const st = this._hass?.states?.[c.entity];
     const flights = st?.attributes?.flights;

@@ -95,7 +95,9 @@ The card works best as the only card in a **Panel** view.
 | `places` | none | List of `{name, lat, lon}` labels for orientation. |
 | `ticker` | `5` | Number of nearest aircraft in the ticker. `0` or `false` hides it. |
 | `view` | `orbit` | Start view: `orbit`, `top` or `house`. |
-| `terrain_style` | `contour` | `contour` or `grid`. |
+| `terrain_style` | `contour` | `contour`, `grid` or `cartoon`. Cartoon paints the land and sea from the height data and shows small 3D aircraft. |
+| `water_map` | `true` | Cartoon only. Reads water shapes from OpenFreeMap (OpenStreetMap data), about 1 to 2 MB the first time, then kept on the device. They show lakes, and stop land below sea level being painted as sea. The requests show that service your region, not your address. `false` uses heights only. |
+| `ships_entity` | none | Cartoon only. A sensor with a list of ships, drawn as toy boats. See [Ships](#ships). |
 | `aircraft_icons` | `true` | Draw each aircraft as a plane shape turned to its track (wide-body, jet, propeller or helicopter, from the aircraft type code). `false` gives the plain dot in 3D and the triangle in the ATC view. |
 | `exaggeration` | auto | Vertical scale of the Auto button, 1 to 20. Auto makes relief × scale about 6 % of the area width, rounded to 0.5, from ×1 to ×10. Example: ×1.5 in the Alps, ×6 in low hills, ×10 on flat land. The bar shows three buttons: ×1, the auto value (for example ×6) and twice the auto value. Aircraft get the stretch only up to a band a little above the highest land; above it they rise at true scale, so airliners at cruise stay in view. The data card always shows true altitudes. |
 | `contour_interval_ft` | auto | Contour interval. Auto picks 10 to 2000 ft from the relief in view (highest minus lowest land), for about 28 lines at most. |
@@ -162,6 +164,29 @@ Small airports, frequencies and navaid frequencies show as you zoom in, so the m
 **Airport data.** From [OurAirports](https://ourairports.com/data/) (public domain): 49,000 airports and seaplane bases (no heliports or closed airports) and 11,000 navaids, worldwide. The data is packed into 1° tiles on this repository's [`data` branch](https://github.com/Eastyuk/airspace-3d-card/tree/data). The card downloads the 2 to 4 tiles around your home through jsDelivr the first time you open the ATC view. To turn it off, set `airports: false`.
 
 **Not for navigation.** The data is a snapshot and can be out of date. Airspace boundaries (Class B, C, D) are not shown. Data blocks can overlap in busy airspace.
+
+## Ships
+
+The cartoon style can show ships from AIS, the position signal that larger vessels send. No free AIS service covers every coast, so the card reads a sensor that you set up. One way is your own receiver with [AIS-catcher](https://github.com/jvde-github/AIS-catcher) and its API switched on:
+
+```yaml
+rest:
+  - resource: http://YOUR_AIS_CATCHER:8110/api/v1/vessels?view=brief&limit=200
+    scan_interval: 30
+    sensor:
+      - name: Ships nearby
+        value_template: "{{ value_json.data | count }}"
+        json_attributes:
+          - data
+```
+
+Then add `ships_entity: sensor.ships_nearby` to the card. The list can also be an attribute called `ships` or `vessels`. Each ship needs `mmsi`, `lat` and `lon`; `name`, `speed_kn`, `course_deg`, `heading_deg`, `class` and `age_s` are optional. The list can be long, so exclude the sensor from the recorder.
+
+- Moored boats close together share one boat with a count. Moving ships show their name and speed.
+- Tap a boat or its name for details. Tap a group to list its boats.
+- `nav_status`, `length_m`, `destination`, `country` and `callsign` show in the details when the list has them.
+- Many small boats do not send AIS, and a receiver hears only ships that its antenna has a fairly clear path to.
+- Not for navigation.
 
 ## Watched flights
 

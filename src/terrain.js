@@ -9,11 +9,11 @@ function idb() {
     r.onerror = () => rej(r.error);
   });
 }
-async function cacheGet(key) {
+export async function cacheGet(key) {
   try { const db = await idb(); return await new Promise(res => { const q = db.transaction(STORE).objectStore(STORE).get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
   catch { return null; }
 }
-async function cachePut(key, val) {
+export async function cachePut(key, val) {
   try { const db = await idb(); await new Promise(res => { const t = db.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(val, key); t.oncomplete = t.onerror = () => res(); }); }
   catch { }
 }

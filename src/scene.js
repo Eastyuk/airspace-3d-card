@@ -5,6 +5,9 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { createToon } from './toon.js';
+import { loadWater } from './water.js';
+import { shipNow, demoShips, demoNow } from './ships.js';
 
 const FT = 0.3048, KT = 0.514444, M_LAT = 111320;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,17 +66,23 @@ export const HTML = `
   <div class="note" aria-live="polite"></div>
   <div class="wl"></div>
 </div>
+<div class="pop styles" hidden role="dialog" aria-label="Terrain style choices">
+  <button data-b="s-contour"><b>Contour</b><span>Glowing height lines</span></button>
+  <button data-b="s-grid"><b>Grid</b><span>Wireframe</span></button>
+  <button data-b="s-cartoon"><b>Cartoon</b><span>Painted land, toy aircraft</span></button>
+</div>
 <div class="help" hidden role="dialog" aria-label="Help"><div class="marks"></div><div class="key"></div></div>
 <div class="bot"><div class="ticker" aria-label="Nearest aircraft"></div>
 <nav class="bar" aria-label="View controls">
   <div class="grp" role="group" aria-label="View"><button data-b="v-orbit" aria-pressed="true">Orbit</button><button data-b="v-house" aria-pressed="false">From home</button><button data-b="v-top" aria-pressed="false">Top</button><button data-b="v-atc" aria-pressed="false" hidden title="Radar-style plan view">ATC</button></div>
   <div class="grp" role="group" aria-label="Vertical scale"><button data-b="x1" title="True scale">×1</button><button data-b="xa" title="Vertical scale set from the land in view">Auto</button><button data-b="x2a" title="Twice the auto scale">Auto ×2</button></div>
-  <div class="grp" role="group" aria-label="Terrain style"><button data-b="s-contour">Contour</button><button data-b="s-grid">Grid</button></div>
+  <div class="grp" role="group" aria-label="Terrain style"><button data-b="style" aria-haspopup="dialog" aria-expanded="false" aria-pressed="false" title="Choose how the land is drawn"><span class="sty"></span><span class="car" aria-hidden="true">▴</span></button></div>
   <div class="grp area" role="group" aria-label="Terrain area" hidden><button data-b="a-small" aria-pressed="false"></button><button data-b="a-wide" aria-pressed="false"></button><button data-b="a-far" aria-pressed="false" hidden></button></div>
   <div class="grp" role="group" aria-label="Traffic"><button data-b="t-labels" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false">Traffic</button><button data-b="help" class="qm" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-label="Help: what the controls do" title="Help">?</button></div>
   <div class="grp" role="group" aria-label="Screen"><button data-b="full" aria-pressed="false" title="Fill the screen">Full</button></div>
   <a class="credit" href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain: Mapzen Terrain Tiles</a>
   <a class="credit ap" hidden href="https://ourairports.com/data/" target="_blank" rel="noopener">Airports: OurAirports · not for navigation</a>
+  <a class="credit osm" hidden href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Water: OpenFreeMap © OpenMapTiles · Data from OpenStreetMap</a>
 </nav></div>`;
 
 export const CSS = `
@@ -150,7 +159,7 @@ export const CSS = `
 .bar .cap{color:var(--a3d-muted);font-size:10px;letter-spacing:.14em;margin-right:2px}
 .bar .credit{margin-left:auto;pointer-events:auto;font-size:9px;letter-spacing:.06em;color:var(--a3d-muted);opacity:.7;text-decoration:none;text-shadow:0 0 3px #000}
 .bar .credit[hidden]{display:none}
-.bar .credit.ap{margin-left:10px}
+.bar .credit.ap,.bar .credit.osm{margin-left:10px}
 .bar button{font-family:var(--a3d-font-ui);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--a3d-text);background:rgba(7,16,18,.72);border:1px solid var(--a3d-line);padding:6px 10px;cursor:pointer}
 .bar button[aria-pressed=true]{color:var(--a3d-bg);background:var(--a3d-grid);border-color:var(--a3d-grid)}
 button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outline-offset:2px}
@@ -167,8 +176,33 @@ button:focus-visible,.lbl:focus-visible{outline:2px solid var(--a3d-white);outli
 .card .links{display:flex;gap:12px;margin-top:10px;font-size:11px}
 .card a{color:var(--a3d-grid)}
 .wrap.narrow .card{top:auto;left:16px;width:auto;bottom:104px;max-height:44%}
+.wrap.narrow .card.up{top:84px;bottom:auto}
 .wrap.narrow .bar{gap:6px 8px}.wrap.narrow .bar .cap{display:none}.wrap.narrow .bar button{padding:6px 8px;font-size:10px}
 .wrap.narrow .tl h1{font-size:13px}
+.pop.styles{width:auto;min-width:190px;gap:4px;padding:6px}
+.pop.styles button{display:grid;gap:2px;text-align:left;padding:7px 10px}
+.pop.styles button b{font-weight:400}
+.pop.styles button span{font-size:10px;letter-spacing:.03em;text-transform:none;opacity:.7}
+.bar .car{margin-left:7px;opacity:.7}
+.wrap.toon:not(.atcon) .lbl{margin-left:16px;color:#ffd28a;background:rgba(20,34,58,.78);border-radius:7px;padding:3px 7px;text-shadow:none}
+.wrap.toon:not(.atcon) .lbl .alt{color:#f2f7ff}
+.wrap.toon:not(.atcon) .lbl.hl{color:#ff9be4}
+.wrap.toon:not(.atcon) .lbl.sel{color:#fff;background:rgba(20,34,58,.95);outline:2px solid #fff}
+.wrap.toon:not(.atcon) .place{color:#1d2f4d;font-weight:700;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff}
+.place.ship{pointer-events:auto;cursor:pointer;padding:2px 4px}
+.place.ship.masked{opacity:0;pointer-events:none}
+.card .mates{display:grid;gap:4px;margin-top:10px}
+.card .mates button{text-align:left;font:inherit;color:var(--a3d-text);background:none;border:1px solid var(--a3d-line);padding:6px 9px;cursor:pointer}
+.card .mates button:hover{border-color:var(--a3d-grid)}
+.card .mates span{color:var(--a3d-muted);margin-left:6px}
+.wrap.atcon .place.ship{display:none!important}
+.wrap.toon:not(.atcon) .place.ship{font-size:9px;letter-spacing:.04em;opacity:.9}
+.wrap.toon:not(.atcon) .place.ship.masked{opacity:0}
+.wrap.toon:not(.atcon) .place.ring{color:#1d2f4d;opacity:.75}
+.wrap.toon:not(.atcon) .tl{background:rgba(20,34,58,.72);border-radius:10px;padding:8px 12px;margin:-4px 0 0 -6px}
+.wrap.toon:not(.atcon) .tl .sub{color:#c9d8ea}
+.wrap.toon:not(.atcon) .bar .credit{color:#1d2f4d;opacity:.85;text-shadow:0 0 3px #fff}
+.wrap.toon:not(.atcon) .bar button:not([aria-pressed=true]),.wrap.toon:not(.atcon) .ticker button{background:rgba(20,34,58,.85)}
 .bar .qm{min-width:30px;padding:6px 0;font-weight:700;letter-spacing:0}
 .help{position:absolute;inset:0;z-index:5;background:rgba(3,8,9,.55)}
 .help[hidden]{display:none}
@@ -249,7 +283,7 @@ export function createScene(root, o) {
   const tri = new Uint32Array((N - 1) * (N - 1) * 6); let ti = 0;
   for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; tri[ti++] = a; tri[ti++] = c; tri[ti++] = b; tri[ti++] = b; tri[ti++] = c; tri[ti++] = d; }
   const solidGeo = new THREE.BufferGeometry(); solidGeo.setAttribute('position', posAttr); solidGeo.setIndex(new THREE.BufferAttribute(tri, 1));
-  scene.add(new THREE.Mesh(solidGeo, new THREE.MeshBasicMaterial({ color: BG, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+  const solid = new THREE.Mesh(solidGeo, new THREE.MeshBasicMaterial({ color: BG, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })); scene.add(solid);
 
   const segLand = [], segSea = [], S = Math.max(1, Math.round(400 / STEP)), SEA_S = S * 4;
   const isSea = k => dem[k] <= 0;
@@ -260,7 +294,7 @@ export function createScene(root, o) {
   const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute('position', posAttr); lineGeo.setAttribute('color', colAttr); lineGeo.setIndex(segLand);
   const landGrid = new THREE.LineSegments(lineGeo, gridMat); scene.add(landGrid);
   const seaGeo = new THREE.BufferGeometry(); seaGeo.setAttribute('position', posAttr); seaGeo.setAttribute('color', colAttr); seaGeo.setIndex(segSea);
-  scene.add(new THREE.LineSegments(seaGeo, gridMat));
+  const seaGrid = new THREE.LineSegments(seaGeo, gridMat); scene.add(seaGrid);
 
   /* Contours: marching squares. Interval and index from config (default 250 ft, index every 4th). Coastline at 2 m. */
   /* Auto contour interval: from the relief in view (not the highest peak), at most about 28 lines.
@@ -303,13 +337,90 @@ export function createScene(root, o) {
   const dotGeo = new THREE.BufferGeometry(); dotGeo.setAttribute('position', posAttr); dotGeo.setIndex(dotIdx);
   const dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: '#6ff5e4', size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, fog: true })); scene.add(dots);
   let tStyle = 'contour';
-  function setTerrainStyle(t) { tStyle = t; landGrid.visible = t === 'grid'; contours.visible = dots.visible = glowWide.visible = glowMid.visible = t === 'contour'; press(['s-contour', 's-grid'], 's-' + t); }
+  /* Lakes, and which low ground is water, come from OpenStreetMap. Without it (offline, or water_map: false) there are no lakes and all ground at or below zero is sea. */
+  let gone = false, waterMap = false; const osmCredit = () => { q('.credit.osm').hidden = !(waterMap && isToon()); };
+  async function mapWater() {
+    if (o.flat || o.waterMap === false) return;
+    try { const m = await loadWater({ lat0: LAT0, lon0: LON0, n: N, half: HALF, step: STEP }); if (gone) return; toon.setWater(m); demoFleet = null; waterMap = true; osmCredit(); }
+    catch (e) { console.warn('airspace-3d-card: no water map, using heights only.', e); }
+  }
+  /* Ships: drawn in the cartoon style only. Demo boats sail with the demo aircraft. */
+  let ships = [], demoFleet = null, shipCount = 0, selShip = null, shipHits = []; const shipEls = [], T_SHIP = { cargo: new THREE.Color('#c8452f'), ferry: new THREE.Color('#2b6cc4'), boat: new THREE.Color('#1f9c8a'), sail: new THREE.Color('#3a5a9c') }, C_FOAM = new THREE.Color('#ffffff'), shipAt = new THREE.Vector3();
+  function setShips(list) { ships = list.map(s => ({ ...s, ...toXZ(s.lat, s.lon) })).sort((a, b) => b.kn - a.kn); }
+  function shipLabel() {
+    const el = mk('place ship', ''); el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.addEventListener('click', e => { e.stopPropagation(); pickShip(el.ship); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickShip(el.ship); } });
+    return el;
+  }
+  /* A tap on a harbour group opens the list of its boats; a tap on one boat, or on a name in that list, opens its details. */
+  function pickShip(s, alone) { selectedId = null; selShip = s ? { id: s.id, group: !alone && !!s.mates?.length } : null; lastTick = 0;
+    const at = s && shipHits.find(h => h.s.id === s.id); if (at) card.classList.toggle('up', project(at.x, at.y, at.z).sy > H * 0.45);   // narrow screens: keep the card off the boat
+    renderCard(true); }
+  const shipList = () => ships.length ? ships : source === 'demo' && demoFleet || [];
+  function renderShip(s, force) {
+    const now = Date.now(), n = s.demo ? demoNow(s, now) : shipNow(s, now), hz = Math.hypot(n.x, n.z), az = (Math.atan2(n.x, -n.z) * 180 / Math.PI + 360) % 360, U = o.distUnit;
+    const group = selShip.group && s.mates?.length ? [s, ...s.mates] : null, key = 'ship|' + s.id + '|' + (group ? group.map(q => q.id + q.name).join() : '');
+    if (force || key !== cardKey) {
+      const head = (h, t) => `<header><div><h2>${esc(h)}</h2><div class="type">${esc(t)}</div></div><span class="hb"><button class="x" aria-label="Close">Close</button></span></header>`;
+      card.innerHTML = group ? head(`${group.length} boats`, 'Moored close together') + '<dl></dl><div class="mates">' + group.map((q, i) => `<button data-i="${i}">${esc(q.name || 'MMSI ' + q.id)}<span>${esc(q.type)}</span></button>`).join('') + '</div>'
+        : head(s.name || 'Unnamed boat', s.type) + '<dl></dl>' + (s.demo ? '' : `<div class="links"><a href="https://www.vesselfinder.com/?mmsi=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">VesselFinder</a></div>`);
+      card.querySelector('button.x').addEventListener('click', () => pickShip(null));
+      card.querySelectorAll('.mates button').forEach(b => b.addEventListener('click', () => pickShip(group[+b.dataset.i], true)));
+      cardKey = key; card.hidden = false;
+    }
+    const age = Math.max(0, (now - s.t) / 1000), rows = [['Look', `<span class="look">${fmt(az)}° ${C8[Math.round(az / 45) % 8]}</span>`], ['Range', `${fmt(hz / UNIT[U], 1)} ${U}`]];
+    if (!group) rows.push(['Speed', s.kn >= 0.5 ? `${fmt(s.kn, 1)} kt · ${fmt(s.kn * 1.15078, 1)} mph` : 'Stopped'], ...(s.kn >= 0.5 ? [['Course', `${fmt((n.dir % 360 + 360) % 360)}°`]] : []), ...(s.status ? [['Status', esc(s.status)]] : []), ...(s.len ? [['Length', `${fmt(s.len / FT)} ft · ${fmt(s.len)} m`]] : []),
+      ...(s.to ? [['To', esc(s.to)]] : []), ...(s.flag ? [['Flag', esc(s.flag)]] : []), ...(s.call ? [['Call sign', esc(s.call)]] : []), ...(s.demo ? [] : [['MMSI', esc(s.id)]]), ['Last heard', s.demo ? 'demo' : age < 90 ? `${fmt(age)} s ago` : `${fmt(age / 60)} min ago`]);
+    card.querySelector('dl').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  }
+  function drawShips(now, tnow, pxW, doMask) {
+    if (source === 'demo' && !ships.length) demoFleet ||= demoShips(HALF, toon.room);
+    const list = ships.length ? ships : source === 'demo' ? demoFleet : [], tagged = [], berths = []; shipCount = 0; shipHits = [];
+    for (const s of list) {
+      const n = s.demo ? demoNow(s, now) : shipNow(s, now); if (Math.abs(n.x) > HALF || Math.abs(n.z) > HALF) continue;   // off the edge of the block
+      shipCount++; shipAt.set(n.x, groundM(n.x, n.z) * EXAG, n.z);
+      const depth = camRel.copy(shipAt).sub(camera.position).dot(camDir); if (depth <= 0) continue;
+      const u = depth * pxW;
+      if (s.kn < 0.5) {   // moored boats close together, as in a harbour, share one boat and a count
+        const b = berths.find(q => Math.hypot(q.x - n.x, q.z - n.z) < 34 * u); if (b) { b.tag.mates.push(s); continue; }
+        berths.push({ x: n.x, z: n.z, tag: s }); s.mates = [];
+      }
+      const picked = selShip && (selShip.id === s.id || s.mates?.some(q => q.id === selShip.id)), big = picked ? 1.35 : 1;
+      shipHits.push({ s, x: shipAt.x, y: shipAt.y, z: shipAt.z });
+      const r = n.dir * Math.PI / 180, rock = prefersReduced ? 0 : 0.035 * Math.sin(tnow / 700 + (s.x || s.cx) % 7);
+      toon.fleet.add(s.kind, shipAt, r, rock, u, big, T_SHIP[s.kind]);
+      if (s.kn >= 2) toon.fleet.add('wake', shipAt, r, 0, u, toon.fleet.px(s.kind) * big * (0.7 + Math.min(0.5, s.kn / 40)), C_FOAM);
+      if (s.name || s.kn < 0.5) tagged.push([depth, s, shipAt.x, shipAt.y + u * toon.fleet.px(s.kind) * 0.55, shipAt.z - (mode === 'top' ? u * toon.fleet.px(s.kind) * 0.6 : 0)]);
+    }
+    tagged.sort((a, b) => a[0] - b[0]);
+    for (let k = 0; k < Math.max(12, shipEls.length); k++) {   // names for the twelve nearest
+      const t = showTags && k < 12 ? tagged[k] : null, el = shipEls[k] || (t && (shipEls[k] = shipLabel())); if (!el) continue;
+      if (!t) { el.style.display = 'none'; continue; }
+      const q1 = t[1], txt = q1.kn >= 0.5 ? `${q1.name} ${Math.round(q1.kn)} kt` : q1.mates?.length ? `${q1.mates.length + 1} boats` : q1.name || 'Boat'; el.ship = q1; if (el.textContent !== txt) el.textContent = txt;
+      if (doMask) el.classList.toggle('masked', maskedByTerrain(t[2], t[3], t[4])); place(el, t[2], t[3], t[4]);
+    }
+  }
+  let toon = null;   // the cartoon style is built the first time it is used
+  const isToon = () => tStyle === 'cartoon';
+  function setTerrainStyle(t) {
+    tStyle = t; const on = isToon();
+    if (on && !toon) { toon = createToon({ scene, posAttr, index: solidGeo.index, dem, N, HALF, STEP, lat: LAT0, minE: MIN_E, maxE: MAX_E, maxAircraft: MAXA }); toon.setHeights(EXAG); mapWater(); }
+    if (toon) toon.group.visible = on;
+    if (!on) { shipCount = 0; shipEls.forEach(e => { e.style.display = 'none'; }); }
+    solid.visible = seaGrid.visible = !on; landGrid.visible = t === 'grid'; contours.visible = dots.visible = glowWide.visible = glowMid.visible = t === 'contour';
+    plObj.visible = planes && !on; ptsObj.visible = !(on && planes);
+    ringObjs.forEach(({ R, line }) => { line.material.color.set(on ? '#ffffff' : R.c); line.material.opacity = on ? 0.8 : R.o; });
+    vecObj.material.opacity = on ? 1 : 0.85;
+    home.children[0].visible = !on;
+    root.classList.toggle('toon', on); press(['s-contour', 's-grid', 's-cartoon'], 's-' + t); q('.sty').textContent = t; osmCredit();
+  }
 
   /* Range rings */
   const RINGS = o.rings;
   const ringObjs = RINGS.map(R => {
     const g = new THREE.BufferGeometry(), arr = new Float32Array(361 * 3); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    scene.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: R.c, transparent: true, opacity: R.o }))); return { R, arr, g };
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: R.c, transparent: true, opacity: R.o })); scene.add(line); return { R, arr, g, line };
   });
   function drapeRings() {
     for (const { R, arr, g } of ringObjs) {
@@ -393,6 +504,8 @@ export function createScene(root, o) {
   }
   let selTrackKey = '', selTrackAt = 0;
   const C_AMBER = new THREE.Color('#ffb547'), C_WHITE = new THREE.Color('#eafff9'), C_DIM = new THREE.Color('#7a6a4f'), C_DROP = new THREE.Color('#5a4a2a');
+  /* On the bright cartoon scene the lines need darker, stronger colours. */
+  const T_AMBER = new THREE.Color('#ff8a1f'), T_DROP = new THREE.Color('#33466b'), T_DIM = new THREE.Color('#9aa3ad'), T_ROOF = new THREE.Color('#e2503f'), homeAt = new THREE.Vector3();
 
   function upsert(f, t0, demo = false) {
     const lat = +f.latitude, lon = +f.longitude; if (!isFinite(lat) || !isFinite(lon)) return null;
@@ -461,7 +574,7 @@ export function createScene(root, o) {
 
   /* Selection card */
   const card = q('.card');
-  function select(id) { selectedId = id; lastTick = 0; renderCard(true); }
+  function select(id) { selectedId = id; selShip = null; card.classList.remove('up'); lastTick = 0; renderCard(true); }
   const TICK = o.ticker | 0, tickerEl = q('.ticker'); let lastTick = 0, tickKey = '';
   tickerEl.addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (!b) return; for (const a of traffic.values()) if (String(a.id) === b.dataset.id) { select(a.id === selectedId ? null : a.id); break; } });
   const C8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -480,6 +593,7 @@ export function createScene(root, o) {
   }
   let cardKey = '';
   function renderCard(force) {
+    if (selShip) { const s = isToon() && !atc && shipList().find(q => q.id === selShip.id); if (s) return renderShip(s, force); selShip = null; }
     const a = selectedId && traffic.get(selectedId);
     if (!a) { card.hidden = true; cardKey = ''; return; }
     const now = Date.now(), s = stateNow(a, now), f = a.raw;
@@ -553,7 +667,7 @@ export function createScene(root, o) {
   }
   function setExag(vm, keepCam) {
     const x = V_OF[vm], ratio = keepCam ? 1 : x / EXAG, dir = controls.target.clone().sub(camera.position); vmode = vm; EXAG = x; press(['x1', 'xa', 'x2a'], vm);
-    applyHeights(); applyContourHeights(); applyGlow(); solidGeo.computeBoundingSphere(); lineGeo.computeBoundingSphere(); seaGeo.computeBoundingSphere(); drapeRings(); placeHome();
+    applyHeights(); toon?.setHeights(EXAG); applyContourHeights(); applyGlow(); solidGeo.computeBoundingSphere(); lineGeo.computeBoundingSphere(); seaGeo.computeBoundingSphere(); drapeRings(); placeHome();
     if (mode === 'house') { camera.position.y = homeY() + EYE_M; controls.target.copy(camera.position).add(dir); }
     else { controls.target.y *= ratio; camera.position.y *= ratio; }
     controls.update();
@@ -591,7 +705,16 @@ export function createScene(root, o) {
   B('v-atc').onclick = () => setAtc(!atc);
   B('v-orbit').onclick = () => setMode('orbit'); B('v-house').onclick = () => setMode('house'); B('v-top').onclick = () => setMode('top');
   B('x1').onclick = () => setExag('x1'); B('xa').onclick = () => setExag('xa'); B('x2a').onclick = () => setExag('x2a');
-  B('s-contour').onclick = () => setTerrainStyle('contour'); B('s-grid').onclick = () => setTerrainStyle('grid');
+  for (const t of ['contour', 'grid', 'cartoon']) B('s-' + t).onclick = () => { setTerrainStyle(t); openStyles(false); };
+  /* The style button shows the style in use and opens the list above itself. */
+  const stylePop = q('.pop.styles');
+  function openStyles(v) {
+    stylePop.hidden = !v; B('style').setAttribute('aria-expanded', String(v)); B('style').setAttribute('aria-pressed', String(v)); if (!v) return;
+    const w = root.getBoundingClientRect(), b = B('style').getBoundingClientRect();
+    stylePop.style.bottom = (w.bottom - b.top + 6) + 'px'; stylePop.style.left = Math.max(8, Math.min(b.left - w.left, w.width - stylePop.offsetWidth - 8)) + 'px';
+  }
+  B('style').onclick = () => { const v = stylePop.hidden; openHelp(false); openPop(false); openStyles(v); };
+  root.addEventListener('keydown', e => { if (e.key === 'Escape' && !stylePop.hidden) { e.stopImmediatePropagation(); openStyles(false); B('style').focus(); } });
   /* The Traffic button opens a panel: tags on or off, all or watched only, and the watched flights. The button is lit while the panel is open. */
   const pop = q('.pop'), wl = q('.wl'), noteEl = q('.note'), addForm = q('form.add'), addInput = addForm.querySelector('input');
   let watch = [], watchKey = null, focus = !!o.focus;   // focus: draw the watched aircraft only
@@ -606,7 +729,7 @@ export function createScene(root, o) {
     if (v) { pop.style.bottom = (root.clientHeight - q('.bot').offsetTop + 8) + 'px'; noteEl.textContent = ''; renderWatch(); }
   }
   addForm.hidden = !o.watch?.canAdd;
-  B('t-labels').onclick = () => { openHelp(false); openPop(pop.hidden); };
+  B('t-labels').onclick = () => { openHelp(false); openStyles(false); openPop(pop.hidden); };
   B('tg-on').onclick = () => setTags(true); B('tg-off').onclick = () => setTags(false); B('pop-close').onclick = () => openPop(false);
   B('fc-all').onclick = () => setFocus(false); B('fc-hl').onclick = () => setFocus(true);
   for (const ev of ['keydown', 'keyup', 'keypress']) addInput.addEventListener(ev, e => e.stopPropagation());
@@ -628,7 +751,7 @@ export function createScene(root, o) {
   canvas.addEventListener('wheel', e => { if (mode !== 'house') return; e.preventDefault(); camera.fov = Math.min(75, Math.max(6, camera.fov * (e.deltaY > 0 ? 1.1 : 0.9))); camera.updateProjectionMatrix(); }, { passive: false });
 
   let downAt = null;
-  canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; if (!pop.hidden) openPop(false); });
+  canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; if (!pop.hidden) openPop(false); if (!stylePop.hidden) openStyles(false); });
 
   /* Help: a key that points at each control, so the bar needs no captions. */
   const HELP = [
@@ -638,7 +761,7 @@ export function createScene(root, o) {
     ['[aria-label="View"]', 'View', '<b>Orbit</b> turns slowly around home until you touch it. <b>From home</b> looks around from above your house. <b>Top</b> is a map view.'],
     ['[data-b="v-atc"]', 'ATC', 'Only in Top view. A flat radar-style plan view with airports and navaids. See "ATC view" below.'],
     ['[aria-label="Vertical scale"]', 'Vertical scale', '<b>×1</b> is true scale. The <b>middle</b> button is the auto scale: it stretches heights so low hills and high mountains look equally steep. Its value changes with the land in view. The <b>third</b> doubles it.'],
-    ['[aria-label="Terrain style"]', 'Terrain style', 'Contour lines or a wireframe grid.'],
+    ['[aria-label="Terrain style"]', 'Terrain style', 'Shows the style in use. Opens a list: <b>Contour</b> lines, a wireframe <b>Grid</b>, or <b>Cartoon</b>, painted land and sea with toy aircraft.'],
     ['.grp.area', 'Area', 'Size of the terrain square. Each device keeps its own choice.'],
     ['[data-b="t-labels"]', 'Traffic', 'Tags on or off, all aircraft or watched only, and the list of watched flights.'],
     ['[data-b="full"]', 'Full screen', 'Fills the screen and hides the Home Assistant header and sidebar. Press it again, or Esc, to go back.'],
@@ -710,7 +833,8 @@ export function createScene(root, o) {
     const rc = canvas.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
     let best = null, bd = 26; const vv = new THREE.Vector3(), w = rc.width, h = rc.height;
     for (const a of traffic.values()) { if (!a.vis) continue; vv.copy(a.vis).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd) { bd = d; best = a.id; } }
-    select(best);
+    let boat = null; if (isToon() && !atc) for (const q1 of shipHits) { vv.set(q1.x, q1.y, q1.z).project(camera); if (vv.z > 1) continue; const d = Math.hypot((vv.x + 1) / 2 * w - mx, (1 - vv.y) / 2 * h - my); if (d < bd && !maskedByTerrain(q1.x, q1.y + 30, q1.z)) { bd = d; boat = q1.s; } }
+    if (boat) pickShip(boat); else select(best);
   });
 
   /* Frame loop */
@@ -738,12 +862,18 @@ export function createScene(root, o) {
     const now = Date.now(), tnow = performance.now();
     if (source === 'demo') recycleDemo(now);
     let i = 0, vi = 0, inner = 0, selA = null, nHl = 0, hlN = 0, hlVi = 0, pv = 0;
-    const pxW = 2 * Math.tan(camera.fov * Math.PI / 360) / H; if (planes && !atc) camera.getWorldDirection(camDir);
+    const pxW = 2 * Math.tan(camera.fov * Math.PI / 360) / H; if (!atc) camera.getWorldDirection(camDir);
     const doMask = tnow - lastMask > 250; if (doMask) lastMask = tnow;
     const doHist = tnow - lastHist > 5000; if (doHist) lastHist = tnow;
     const doTick = tnow - lastTick > 1000, near = []; if (doTick) lastTick = tnow;
     const focusOn = focus && lastHl > 0;   // with nothing watched, show everything
-    const atcList = atc ? [] : null;
+    const atcList = atc ? [] : null, toonRun = isToon() && !atc, toonOn = toonRun && planes;
+    let homeTop = 620 * HS;
+    if (toonRun) {
+      toon.fleet.begin();
+      if (home.visible) { const u = pxW * Math.max(1, camRel.copy(homeAt.set(0, homeY(), 0)).sub(camera.position).dot(camDir)); toon.fleet.add('house', homeAt, Math.PI * 0.3, 0, u, 1, T_ROOF); homeTop = 28 * u; }
+      drawShips(now, tnow, pxW, doMask);
+    }
     if (doTick || !hdr.y2) { const tr = q('.tl').getBoundingClientRect(), wr = root.getBoundingClientRect(); hdr = { x1: tr.left - wr.left, x2: tr.right - wr.left + 8, y2: tr.bottom - wr.top + 6 }; }
     for (const a of traffic.values()) {
       if (i >= MAXA) break;
@@ -759,9 +889,12 @@ export function createScene(root, o) {
       if (focusOn && !a.hl && !sel) { a.vis = null; a.el.style.display = 'none'; continue; }   // watched-only view
       if (doTick && (!a.onGround || a.hl)) near.push([hd, a, s]);
       ptsPos.set([p.x, p.y, p.z], i * 3);
-      const c = sel ? C_WHITE : a.hl ? C_HL : stale ? C_DIM : C_AMBER; ptsCol.set([c.r, c.g, c.b], i * 3);
+      const c = sel ? C_WHITE : a.hl ? C_HL : stale ? (isToon() ? T_DIM : C_DIM) : isToon() ? T_AMBER : C_AMBER; ptsCol.set([c.r, c.g, c.b], i * 3);
       const r = a.trk * Math.PI / 180, lead = a.gs * KT * 60;
-      if (planes && !atc) {
+      if (toonOn) {
+        const depth = camRel.copy(p).sub(camera.position).dot(camDir);
+        if (depth > 0) toon.fleet.add(a.kind, p, r, a.onGround || !lead ? 0 : (airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)) / lead, depth * pxW, a.onGround ? 0.6 : sel ? 1.3 : 1, c);
+      } else if (planes && !atc) {
         const depth = camRel.copy(p).sub(camera.position).dot(camDir);
         if (depth > 0) {
           /* Flat and level when seen from above or below. Seen near edge-on it would be a thin line, so the face tips toward the eye until it shows at 30 degrees or more. */
@@ -774,7 +907,7 @@ export function createScene(root, o) {
           for (let t = 0; t < tris.length; t += 2, pv += 3) { const lx = tris[t] * k, ly = tris[t + 1] * k; plPos[pv] = p.x + lx * nx + ly * wx; plPos[pv + 1] = p.y + lx * ny + ly * wy; plPos[pv + 2] = p.z + lx * nz + ly * wz; plCol[pv] = c.r; plCol[pv + 1] = c.g; plCol[pv + 2] = c.b; }
         }
       }
-      const segs = [[p.x, p.y, p.z, p.x, gy, p.z, a.hl ? C_HL_DROP : C_DROP], [p.x, p.y, p.z, p.x + Math.sin(r) * lead, p.y + (a.onGround ? 0 : airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)), p.z - Math.cos(r) * lead, sel ? C_WHITE : a.hl ? C_HL : C_AMBER]];
+      const segs = [[p.x, p.y, p.z, p.x, gy, p.z, a.hl ? C_HL_DROP : isToon() ? T_DROP : C_DROP], [p.x, p.y, p.z, p.x + Math.sin(r) * lead, p.y + (a.onGround ? 0 : airY((s.altFt + a.vs) * FT) - airY(s.altFt * FT)), p.z - Math.cos(r) * lead, sel ? C_WHITE : a.hl ? C_HL : isToon() ? T_AMBER : C_AMBER]];
       for (const [x1, y1, z1, x2, y2, z2, cc] of segs) { vecPos.set([x1, y1, z1, x2, y2, z2], vi * 3); vecCol.set([cc.r, cc.g, cc.b, cc.r, cc.g, cc.b], vi * 3); vi += 2; }
       if (doHist && a.demo) { a.hist.push({ x: s.x, z: s.z, altFt: s.altFt, g: a.onGround }); if (a.hist.length > 360) a.hist.shift(); }
       if (sel) selA = { a, s, p, r, lead };
@@ -803,6 +936,7 @@ export function createScene(root, o) {
     if (doTick) { if (TICK > 0) renderTicker(near); hlGeo.setDrawRange(0, hlVi); hlGeo.attributes.position.needsUpdate = true; lastHl = nHl; }
     haloGeo.setDrawRange(0, Math.min(nHl, MAXHL)); haloGeo.attributes.position.needsUpdate = true;
     if (nHl) { const ph = prefersReduced ? 0.4 : (tnow % 1700) / 1700; haloMat.size = 18 + 24 * ph; haloMat.opacity = prefersReduced ? 0.7 : 0.9 * Math.pow(1 - ph, 1.4); }
+    if (toonRun) toon.fleet.end();
     if (planes) { plGeo.setDrawRange(0, pv / 3); plGeo.attributes.position.needsUpdate = true; plGeo.attributes.color.needsUpdate = true; }
     ptsGeo.setDrawRange(0, i); ptsGeo.attributes.position.needsUpdate = true; ptsGeo.attributes.color.needsUpdate = true;
     vecGeo.setDrawRange(0, vi); vecGeo.attributes.position.needsUpdate = true; vecGeo.attributes.color.needsUpdate = true;
@@ -825,13 +959,14 @@ export function createScene(root, o) {
     } else if (selPt.visible) { selPt.visible = selTrack.visible = selAir.visible = selLead.visible = curtain.visible = false; selTrackKey = ''; }
 
     PLACES.forEach((p, k) => place(placeEls[k], p.x, groundM(p.x, p.z) * EXAG + 120, p.z));
-    place(homeEl, 0, homeY() + 620 * HS, 0);
+    place(homeEl, 0, homeY() + homeTop, toonRun && mode === 'top' ? -homeTop * 0.75 : 0);
     RINGS.forEach((R, k) => place(ringEls[k], 0, groundM(0, -R.r) * EXAG + 60, -R.r));
 
     const dist = camera.position.distanceTo(controls.target);
     if (mode === 'house') { scene.fog.near = HALF * 0.5; scene.fog.far = HALF * 3; }
     else { scene.fog.near = dist * 0.7; scene.fog.far = dist * 2.6 + HALF; }
-    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}`; }
+    if (isToon()) toon.update(prefersReduced ? 0 : tnow / 1000 % 3600, mode === 'house' ? HALF * 0.3 : dist, mode === 'house' ? HALF * 2.2 : dist * 3 + HALF);
+    if (tnow - lastSub > 1000) { lastSub = tnow; sub.textContent = `${traffic.size} aircraft${lastHl ? ` · ${lastHl} watched${focusOn ? ' only shown' : ''}` : ''}${R0 ? ` · ${inner} within ${R0.t.toLowerCase()}` : ''}${toonRun && shipCount ? ` · ${shipCount} ship${shipCount === 1 ? '' : 's'}` : ''} · home ${fmt(HOME_ELEV / FT)} ft · ${mode === 'house' ? `eye +${fmt(EYE_M / FT)} ft · scroll to zoom` : atc ? 'ATC plan view' : 'vert ×' + fmt(EXAG, EXAG % 1 ? 1 : 0)}`; }
     if (tnow - lastCard > 1000) { lastCard = tnow; renderCard(false); }
     controls.update();
     if (atc) drawAtc(atcList, tnow); else renderer.render(scene, camera);
@@ -938,13 +1073,13 @@ export function createScene(root, o) {
   press(['x1', 'xa', 'x2a'], vmode); setMode(o.view, o.rotate); if (o.atc && o.view === 'top') setAtc(true);
 
   return {
-    live, startDemo, setStatus, resize, frame,
+    live, startDemo, setShips, setStatus, resize, frame,
     get source() { return source; },
     setWatch(list) { watch = Array.isArray(list) ? list : []; if (!pop.hidden) renderWatch(); else watchKey = null; },
     getState() { return { view: mode, vmode: atc ? atcPrev : vmode, atc, exaggeration: EXAG, terrainStyle: tStyle, showTags, focus, selectId: selectedId, rotating: controls.autoRotate }; },
     start() { if (!raf) { resize(); raf = requestAnimationFrame(loop); } },
     stop() { if (raf) cancelAnimationFrame(raf); raf = 0; },
-    dispose() { for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.removeEventListener(ev, onFs); this.stop(); controls.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); scene.traverse(x => { x.geometry?.dispose?.(); x.material?.dispose?.(); x.material?.map?.dispose?.(); }); },
+    dispose() { gone = true; for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.removeEventListener(ev, onFs); this.stop(); controls.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); scene.traverse(x => { x.geometry?.dispose?.(); x.material?.dispose?.(); x.material?.map?.dispose?.(); }); },
     info: { homeElev: HOME_ELEV, maxElev: MAX_E, minElev: MIN_E, n: N, contourFt: CI_FT, indexEvery: IDXN, exag: EXAG, autoExag: AUTO_E, segs: cLev.length / 2 }
   };
 }
