@@ -4,31 +4,58 @@ A Home Assistant dashboard card that shows live aircraft over a 3D vector model 
 
 ![Demo: orbit view, then a selected aircraft with its data card](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/demo.gif)
 
-![Orbit view with a selected aircraft](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/orbit.jpg)
+### Pilot's view
+
+Tap an aircraft and fly along in it, in any style, by day or night.
+
+![Pilot's view in the cartoon style, over the mountains near Queenstown](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/pilot-toon.jpg)
 
 <p>
-  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/top.jpg" alt="Top view" height="360">
-  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/phone.jpg" alt="Phone layout" height="360">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/pilot-real.jpg" alt="Pilot's view with satellite pictures, coming into Seattle" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/pilot-night.jpg" alt="Pilot's view at night, over Rio de Janeiro" width="49%">
 </p>
 
-**Or make it a cartoon.** Painted land and sea, toy aircraft, and your real weather, waves, night sky and moon:
+### Contour
 
-![Cartoon style by day, with clouds and toy aircraft](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-day.jpg)
+![Orbit view in the contour style, with a selected aircraft](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/orbit.jpg)
 
 <p>
-  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-night.jpg" alt="Cartoon style at night, with stars and a lit house" width="49%">
-  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-storm.jpg" alt="Cartoon style in a storm, with rain and rough sea" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/top.jpg" alt="Top view in the contour style" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/atc.jpg" alt="ATC view with airports" width="49%">
+</p>
+
+### Cartoon
+
+Painted land and sea, toy aircraft, and your real weather, waves, night sky and moon.
+
+![Cartoon style by day](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-day.jpg)
+
+<p>
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-night.jpg" alt="Cartoon style at night, with a lit house" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-dusk.jpg" alt="Cartoon style at dusk" width="49%">
 </p>
 <p>
-  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-snow.jpg" alt="Cartoon style in snow" height="330">
-  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-phone.jpg" alt="Cartoon style on a phone, with the range list open" height="330">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-storm.jpg" alt="Cartoon style in a thunderstorm" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-snow.jpg" alt="Cartoon style in snow" width="49%">
 </p>
 
-**Or real satellite pictures,** with the same weather, waves, night sky and moon:
+### Realistic
 
-![Realistic style with satellite pictures](https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/real-day.jpg)
+Satellite pictures over the terrain, with the same weather, waves, night sky and moon.
 
-*Pictures: demo traffic over Grenoble, France, for the cartoon over Rio de Janeiro and Queenstown, and for the realistic style over Honolulu. The card draws the same view for your own location. Demo aircraft show a drawn placeholder picture; real traffic shows the aircraft photo from the data source.*
+<p>
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/real-day.jpg" alt="Realistic style by day" width="49%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/real-night.jpg" alt="Realistic style at night" width="49%">
+</p>
+
+### On a phone
+
+<p>
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/phone.jpg" alt="Contour style on a phone" width="30%">
+  <img src="https://raw.githubusercontent.com/Eastyuk/airspace-3d-card/main/docs/toon-phone.jpg" alt="Cartoon style on a phone, with the list of views open" width="30%">
+</p>
+
+*Pictures: demo traffic over Grenoble, Rio de Janeiro, Queenstown, Honolulu and Seattle. The card draws the same views for your own location. Demo aircraft show a drawn placeholder picture; real traffic shows the aircraft photo from the data source. Map and picture credits are listed under [Terrain data](#terrain-data), [Satellite pictures](#satellite-pictures) and [Weather](#weather).*
 
 The card reads your home location from Home Assistant, downloads open elevation data for that area, and draws it as glowing contour lines, a wireframe grid, a cartoon or a satellite picture. Aircraft from the Flightradar24 integration fly over it at true altitude.
 
